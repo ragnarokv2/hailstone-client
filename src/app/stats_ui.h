@@ -26,8 +26,8 @@ namespace hailstone::app {
 class ClassColors;
 
 // Tells the connection what its player's own HP leaves out (net::GameConnection::own_hp): the character's items' HP
-// (DerivedStats::hp_bonus) for each of Cur_HP and Max_HP a server extension does not give whole; nothing without a
-// character.
+// (DerivedStats::hp_bonus), and the whole Cur_HP and / or Max_HP a server extension gives (CharacterVitals), which
+// own_hp returns instead of the packet's value plus the items'; nothing without a character.
 void share_own_hp_items(net::GameConnection& conn, const game::mechanics::Character* ch);
 
 class StatsUi {

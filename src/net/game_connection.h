@@ -734,8 +734,10 @@ public:
     // The player's own HP as Cur_HP / Max_HP give it. EQEmu's SendHPUpdate sends the player's own points without the
     // items' HP (GetHP() - itembonuses.HP, GetMaxHP() - itembonuses.HP), which the original adds back from its own
     // item sums (CharacterBase +0x24, DerivedStats::hp_bonus). The app sets what to add from the player's character
-    // each in-zone frame (app/stats_ui.cpp share_own_hp_items): nothing for a value a server extension gives whole
-    // (CharacterVitals), and nothing before the first in-zone frame. Everything that shows, reports or tests the
+    // each in-zone frame (app/stats_ui.cpp share_own_hp_items), and nothing before the first in-zone frame. A server
+    // extension's vitals (CharacterVitals) replace a field outright (set_own_hp_given): the server still sends the stock
+    // HPUpdate without the items, so the extension's value is the one Cur_HP / Max_HP return (the original's patched
+    // Cur_HP does the same, which the knocked-out test reads). Everything that shows, reports or tests the
     // player's current HP reads this (docs/mechanics.md), not player_status()'s hp and max_hp, which are the packet's
     // and go below 1 while a geared player still stands. While the player is dead (the own death sets the HP to 0)
     // nothing is added to the current HP.
@@ -743,8 +745,11 @@ public:
         std::int64_t cur = 0, max = 0;
     };
     OwnHp own_hp() const {
-        return {pstatus_.dead ? pstatus_.hp : pstatus_.hp + own_hp_items_.cur, pstatus_.max_hp + own_hp_items_.max};
+        return {pstatus_.dead ? pstatus_.hp : own_hp_given_.cur.value_or(pstatus_.hp + own_hp_items_.cur),
+                own_hp_given_.max.value_or(pstatus_.max_hp + own_hp_items_.max)};
     }
+    // The whole current and / or maximum HP a server extension gives; empty for one it does not.
+    void set_own_hp_given(std::optional<std::int64_t> cur, std::optional<std::int64_t> max);
     // Also sets the player's own spawn's HP percent again (SetSpawnHP's, from own_hp()) when the items' HP changed.
     void set_own_hp_items(std::int64_t cur, std::int64_t max);
     std::uint32_t target() const { return world_.target_id; }
@@ -3002,7 +3007,7 @@ public:
     // Cur_HP below 1, or the PC's state (its virtual base +0x104) 3 or 4: knocked out (PlayerZoneClient::KnockedOut)
     // or dead and waiting to respawn (the local repop). __ProcessMouseEvents @0x539e60 then keeps the mouse from the
     // world and 0x761f10 (CContextMenuManager::PopupMenu's test) opens no context menu. Here the own death, or
-    // Cur_HP (own_hp(): the items' HP included) once the server sent the maximum.
+    // Cur_HP (own_hp(): the items' HP included, or an extension's value) once the server sent the maximum.
     bool player_down() const { return pstatus_.dead || pstatus_.owner_status >= 3 || (pstatus_.max_hp > 0 && own_hp().cur < 1); }
     void send_server_filter();
     // Byte 0xddf70d: set by opcode 0x150e and cleared by 0x1f65 (each carrying the player's name); while it
@@ -4022,6 +4027,9 @@ private:
     std::optional<std::int32_t> reported_max_mana_; // own OP_ManaUpdate, separate from add-ons' PlayerStatus writes
     std::uint32_t consciousness_changes_ = 0;
     OwnHp own_hp_items_; // what own_hp() adds to pstatus_ (set_own_hp_items)
+    struct OwnHpGiven {
+        std::optional<std::int64_t> cur, max;
+    } own_hp_given_; // what own_hp() returns instead of pstatus_ plus the items (set_own_hp_given)
     void set_own_spawn_hp(); // the player's spawn's HP percent from own_hp() (SetSpawnHP)
     bool auto_attack_ = false;
     bool attack_until_xtarget_clear_ = false;

@@ -1,6 +1,7 @@
 #include "app/stats_ui.h"
 
 #include <imgui.h>
+#include <optional>
 
 #include <algorithm>
 #include <chrono>
@@ -32,10 +33,14 @@ StatsUi::~StatsUi() = default;
 void share_own_hp_items(net::GameConnection& conn, const Character* ch) {
     if (!ch) {
         conn.set_own_hp_items(0, 0);
+        conn.set_own_hp_given(std::nullopt, std::nullopt);
         return;
     }
     const std::int64_t items = ch->stats().hp_bonus;
-    conn.set_own_hp_items(ch->sheet().vitals.cur_hp ? 0 : items, ch->sheet().vitals.max_hp ? 0 : items);
+    const auto& v = ch->sheet().vitals;
+    conn.set_own_hp_items(items, items);
+    conn.set_own_hp_given(v.cur_hp ? std::optional<std::int64_t>(v.cur_hp) : std::nullopt,
+                          v.max_hp ? std::optional<std::int64_t>(v.max_hp) : std::nullopt);
 }
 
 void StatsUi::forget() {

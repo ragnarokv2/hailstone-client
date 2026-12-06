@@ -3034,8 +3034,10 @@ The sheet's stored HP (profile +0x3394 BaseHP) is the server's current HP (`Live
 stored there. Left at 0, the low-health slowdown would apply (AGI halved, weight factor 0.5).
 
 The player's own HP is OP_HPUpdate's points plus the item sum (`DerivedStats::hp_bonus`), as Cur_HP and Max_HP add it:
-EQEmu sends the player's HP without the items'. A server extension's vitals (`CharacterVitals`) are the whole value.
-Nothing is added while dead.
+EQEmu sends the player's HP without the items'. A server extension's vitals (`CharacterVitals`) are the whole value,
+and `own_hp` returns them (each of current and maximum separately) in place of the packet's value plus the items',
+since the server still sends the stock HP update; the knocked-out test reads them too. Nothing is added while dead
+(the current HP is the packet's).
 
 The app passes the item sum each in-zone frame (app/stats_ui.cpp `share_own_hp_items`). Everything that shows,
 reports or tests the player's current HP reads `net::GameConnection::own_hp`:

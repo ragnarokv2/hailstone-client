@@ -152,6 +152,12 @@ void GameConnection::set_own_hp_items(std::int64_t cur, std::int64_t max) {
     if (pstatus_.max_hp > 0) set_own_spawn_hp();
 }
 
+void GameConnection::set_own_hp_given(std::optional<std::int64_t> cur, std::optional<std::int64_t> max) {
+    if (own_hp_given_.cur == cur && own_hp_given_.max == max) return;
+    own_hp_given_ = {cur, max};
+    if (pstatus_.max_hp > 0) set_own_spawn_hp();
+}
+
 void GameConnection::reload_game_files() {
     strings_.load(game_);
     tables_.reset();

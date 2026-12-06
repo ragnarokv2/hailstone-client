@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fixed a geared player being knocked unconscious, waking and going down again on a server whose extension gives your current HP whole. Current and maximum HP now come from the extension when it gives them, instead of the stock HP update, which leaves out the items' HP.
 - Cyan ground rings follow the raid main assists' current targets, including when you have no target selected.
 - **Options → Colors → Class Colors** lets you customize all 16 playable classes in Modern and Gamepad. The palette starts with the existing chat class colors and is shared by class displays such as the Guild and Raid rosters. Class-colored chat and bubbles use it when enabled.
 - **Find servers** on the login screen lists public EQEmu servers from Hailstone's server list (github.com/projecthailstone/hailstone-server-index). **Add** saves one with its address and port. Add-ons a server requires can be installed from there, each through its usual install card. A server added from the list offers its new address when the list changes it. In the Modern pack the Servers card has a **Find servers** tab, and the top bar's server list has **Find a server...**. The Gamepad pack has **Find a server** at the end of its server list. The first-start setup offers the list at its server step. Server owners can ask to be listed with a pull request to that repository.

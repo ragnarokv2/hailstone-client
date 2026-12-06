@@ -1,6 +1,6 @@
 // The player's own HP (net::GameConnection::own_hp, set by app/stats_ui.cpp share_own_hp_items): EQEmu's OP_HPUpdate
 // for the player leaves out the items' HP (SendHPUpdate: GetHP() - itembonuses.HP), which Cur_HP / Max_HP add back
-// from the character's item sums; a server extension's vitals are already the whole value. The windows read it here;
+// from the character's item sums; a server extension's vitals are the whole value and own_hp returns them in place of the packet's. The windows read it here;
 // Me.CurrentHPs (mq_tlo_test), hailstone.player (lua_plugin_test) and HailstonePlayer (native_extension_test) read the same.
 // Against the mock server.
 #include <doctest/doctest.h>
@@ -86,16 +86,38 @@ TEST_CASE("Own HP: the windows add the items' HP that EQEmu's HP update leaves o
     CHECK(app::ui_label(host, 70).text == "362/462");
     CHECK(app::ui_gauge(host, 1).value == 780);   // the HP gauge: the percent times 10
 
-    // A server extension's vitals (the NMS and Project Triune plugins' set_vitals) are the whole value: nothing added.
-    mech::CharacterSheet given = warrior_with(262);
-    given.vitals.cur_hp = 100;
-    given.vitals.max_hp = 200;
+    // A server extension's vitals (a plugin's set_vitals) are the whole value. The server still sends the stock HP
+    // update without the items (100 / 200 here, items 8721), so own_hp returns the extension's value, not the packet's.
+    mech::CharacterSheet given = warrior_with(8721);
+    given.vitals.cur_hp = 6000;
+    given.vitals.max_hp = 20060;
     mech::Character ext(given, tables, no_spells);
     ext.process_all_stats();
+    REQUIRE(ext.stats().hp_bonus == 8721);
     host.character = &ext;
     app::share_own_hp_items(conn, &ext);
-    CHECK(app::ui_label(host, 17).text == "100");
-    CHECK(app::ui_label(host, 18).text == "200");
+    CHECK(conn.own_hp().cur == 6000);
+    CHECK(conn.own_hp().max == 20060);
+    CHECK(app::ui_label(host, 17).text == "6000");
+    CHECK(app::ui_label(host, 18).text == "20060");
+    CHECK_FALSE(conn.player_down());
+
+    // Each field separately: only the maximum given, the current is the packet's plus the items'.
+    given.vitals.cur_hp = 0;
+    app::share_own_hp_items(conn, &ext);
+    CHECK(conn.own_hp().cur == 100 + 8721);
+    CHECK(conn.own_hp().max == 20060);
+
+    // The packet's value below 1 (items' HP larger than the points): the extension's current HP keeps the player up.
+    given.vitals.cur_hp = 6000;
+    net::HpUpdate low = u;
+    low.cur_hp = -2700;
+    conn.receive_zone_packet_for_test(net::encode(low));
+    app::share_own_hp_items(conn, &ext);
+    CHECK(conn.player_status().hp < 1);
+    CHECK(conn.own_hp().cur == 6000);
+    CHECK_FALSE(conn.player_down());
+    conn.receive_zone_packet_for_test(net::encode(u));
 
     // Leaving the zone (no character): the server's points as they came.
     app::share_own_hp_items(conn, nullptr);
