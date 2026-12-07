@@ -22,6 +22,7 @@
 #include "game/nameplate_canvas.h"
 #include "mq/commands.h"
 #include "mq/lua_mq.h"
+#include "mq/macro_host.h"
 #include "mq/chat_text_filter.h"
 #include "mq/map_filter.h"
 #include "mq/tlo.h"
@@ -71,6 +72,7 @@ struct Automation::Impl {
     std::unique_ptr<mq::Commands> commands;
     std::unique_ptr<net::actors::Bus> actors; // (before scripts: it outlives them)
     std::unique_ptr<mq::ScriptHost> scripts;
+    std::unique_ptr<mq::MacroHost> macros; // classic .mac macros (/macro)
     std::unique_ptr<plugin::NativePlugins> plugins;
     // The installed add-ons' dependencies (app/addon_dependency_gate.h): what waits for another to run.
     AddonDependencyGate dependencies;
@@ -206,6 +208,7 @@ struct Automation::Impl {
         std::vector<std::string> script_autoload;
         for (auto& s : mq::split_index(env.script_autoload)) script_autoload.push_back(s);
         scripts->policy_changed(script_autoload, zone_policy);
+        if (macros) macros->policy_changed();
         plugins->policy_changed(autoload(), zone_policy);
     }
 
@@ -411,6 +414,18 @@ Automation::Automation(AutomationEnv env) : impl_(std::make_unique<Impl>()) {
     };
     fs::create_directories(se.dirs.front(), ec);
     m.scripts = std::make_unique<mq::ScriptHost>(se);
+
+    // MacroQuest's .mac macros run from scripts/macros/ (mq/macro_host.h).
+    mq::MacroHostEnv mhe;
+    mhe.hooks = &m.hooks;
+    mhe.policy = &m.policy;
+    mhe.registry = &m.registry;
+    mhe.context = ce.context;
+    mhe.print = ce.echo;
+    mhe.run = ce.run;
+    mhe.dirs = search_dirs(m.env.data_dir / "scripts" / "macros", m.env.install_dir / "scripts" / "macros");
+    fs::create_directories(mhe.dirs.front(), ec);
+    m.macros = std::make_unique<mq::MacroHost>(mhe);
 
     plugin::NativeEnv ne;
     ne.hooks = &m.hooks;
@@ -639,6 +654,7 @@ void Automation::shutdown() {
     Impl& m = *impl_;
     world_unavailable();
     if (m.scripts) m.scripts->stop_all();
+    if (m.macros) m.macros->stop();
     if (m.plugins) m.plugins->unload_all();
 }
 

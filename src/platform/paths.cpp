@@ -257,7 +257,7 @@ std::filesystem::path home_dir() {
 std::vector<std::filesystem::path> create_data_dirs() {
     // scripts/config/ and textures/default/ make scripts/ and textures/ too.
     const std::filesystem::path dirs[] = {ui_settings_dir(),         plugins_dir(),     scripts_config_dir(),
-                                          scripts_dir() / "lua",     scripts_dir() / "lua_modules",
+                                          scripts_dir() / "lua",     scripts_dir() / "lua_modules", scripts_dir() / "macros",
                                           textures_dir() / "default", maps_dir(),        servers_dir(),
                                           logs_dir(),                screenshots_dir(), bug_reports_dir(),
                                           cache_dir()};

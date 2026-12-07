@@ -126,6 +126,7 @@ manifest's `caps` (docs/addons.md).
 | `String` | text | string | the text |
 | `Select` | `x,a,b,c,...` | int | the 1-based position of `x` among the rest (not case sensitive), 0 when absent |
 | `If` | `cond,whentrue,whenfalse` (or `~` as the separator when there are exactly two) | string | the text of one branch; NULL when the condition does not calculate |
+| `Macro` | | `macro` | the running `.mac` macro (docs/plugins.md "MacroQuest macros"): `Name`, `Return` (what its last `/return` gave, NULL without one), `Params` (the arguments of the Sub running); NULL when no macro runs. Its variables are read as `${name}` before any TLO of that name |
 | `Math` | | `math` | MQ's Math (below); `${Math}` alone is NULL |
 | `Range` | | `range` | `Between[a,b:n]` (a ≤ n ≤ b) and `Inside[a,b:n]` (a < n < b) |
 
@@ -653,6 +654,7 @@ them. These commands come from MacroQuest rather than the game:
 | `/noparse <cmd>` | runs the command without expanding `${...}` |
 | `/timed <deciseconds> <cmd>` | runs the command that many tenths of a second later, `${...}` expanded then, with the sender's permissions |
 | `/lua run <name> [args]` \| `stop [name]` \| `pause [name]` \| `list` | scripts |
+| `/macro <name> [args]` (`/mac`) \| `/endmacro` \| `/mqpause [on\|off]` | classic `.mac` macros: `scripts/macros/<name>.mac`, their `${...}` read through the TLOs above (docs/plugins.md "MacroQuest macros") |
 | `/plugin list` \| `/plugin <name> [load\|unload]` | compiled plugins |
 | `/nav`, `/moveto`, `/stick` | navigation (docs/navigation.md "Commands") |
 

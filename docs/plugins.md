@@ -207,7 +207,7 @@ capabilities (`src/mq/commands.cpp`).
 
 ## MacroQuest Lua scripts
 
-Only Lua scripts are supported, not MQ's `.mac` macro language.
+MQ's classic `.mac` macros are separate: [MacroQuest macros](#macroquest-macros) below.
 
 A script is `scripts/lua/<name>.lua` or `scripts/lua/<name>/init.lua`, as in MacroQuest's `lua/` folder (a server's
 own scripts are in `servers/<profile>/scripts/`). `require` looks next to the script, then in the script folders,
@@ -685,6 +685,55 @@ client starts and again when one of those changes; nothing rewrites it to say th
   collected);
 - the call limits: 10,000 calls waiting for a reply in a client, after which a new call fails with `RoutingFailed`,
   and 10,000 messages queued for a script (MQ has neither).
+
+## MacroQuest macros
+
+`/macro <name> [args]` (alias `/mac`) runs MQ's classic `.mac` macro language: `scripts/macros/<name>.mac`, a file of
+`Sub` routines and slash commands. It is built on the same TLO and command layer the Lua scripts use: every `${...}`
+in a macro line is read through the TLOs (docs/scripting-reference.md), and a line that is not a macro command goes out
+as a normal typed command, so the game's slash commands and plugin commands work. There is no second TLO system.
+
+- **Where.** `scripts/macros/` of the data folder, then the install's own (docs/layout.md). The name is case
+  insensitive; `/macro Hello` finds `hello.mac`. No `..`, no path outside the folder. `#include` names a file in the
+  same folders (`#include spell_routines.inc`).
+- **Commands.** `/macro <name> [args]`, `/mac`, `/endmacro`, `/mqpause [on|off]` (toggles with no word). One macro runs
+  at a time; starting another ends the running one. `/macro` alone says what runs, or lists the macros.
+- **The server's rules.** A macro and each file it `#include`s is held to the rules for the player's own scripts (the
+  server's `hailstone.cfg` `[scripts] player` and `player_caps`, "The server's rules" below): with `player = off`
+  the macro does not run, and it gets no more than `player_caps` grants. The commands it sends and the `${...}` it reads are checked against
+  those capabilities like a script's. A server's rules changing so that the macro no longer runs end it. A macro does
+  not see chat lines (`#event`) without `events`. A server cannot ship macros of its own yet (only Lua scripts are
+  in its file list).
+- **Not blocking.** The macro runs at most 20 lines each frame (MQ's turbo); `#turbo [n]` raises that to at most 200.
+  A loop without `/delay` takes a frame for each 20 lines and never stops the client.
+- **Errors** end the macro and print the file and line in chat, MQ style:
+  `[Macro] cannot find the label :done` then `[Macro] hello.mac@12 (main): /goto :done`. A file that does not load
+  (an unclosed block, no `Sub Main`, an `#event` without its `Sub Event_...`) says why and does not start.
+
+What is in the language (the first line of each is MQ's own form):
+
+| Part | Notes |
+|---|---|
+| `Sub Main`, `Sub Name(params)` | `Sub Main(string a, int b)` takes the arguments of `/macro name a b`; `Param0`, `Param1` ... and `${Macro.Params}` too. Running into the next `Sub` or the end of the file is a `/return` |
+| `/call Sub args`, `/return [value]`, `${Macro.Return}` | arguments split by spaces, `"quoted words"` are one; `Macro.Return` is NULL without a value; calls nest 100 deep |
+| `/declare name[dims] type scope [value]` | types `string` `int` `int64` `byte` `float` `bool` `timer` `array`; scopes `local` (this Sub), `outer` (this Sub and the Subs it calls) and `global` (every macro, until `/deletevar` or exit). `name[3]` and `name[2,3]` are arrays, read `${name[2,1]}` from 1 |
+| `/varset name[index] value`, `/varcalc name expr`, `/deletevar name` | `/varcalc` uses MQ's arithmetic (mq/calc.h) |
+| Timers | `/declare t timer outer 5s`: `${t}` is the tenths of a second left, `${t.OriginalValue}` the start. `/varset t 10s` restarts it. A bare number is tenths |
+| `/if (cond) {` ... `} else /if (cond) {` ... `} else {` ... `}`, `/if (cond) /command` | `cond` is MQ's arithmetic: nonzero is true; text that is not a number is false |
+| `/for i 1 to N [step S]` ... `/next i` | the counter is made if there is none; a negative step counts down |
+| `/while (cond) {` ... `}` | |
+| `/goto :label`, `:label` | a label of the same Sub |
+| `/delay N[s\|m\|h]` and `/delay 5s ${cond}` | a bare number is tenths of a second; with a condition it ends early once the condition (read again each frame) is true |
+| `/doevents [name\|flush]`, `#event Name "text #1#"` | `#event` needs `Sub Event_Name(Line, p1, ...)`; `#*#` and `#1#` as in `mq.event`. Chat lines are kept (64 at most) from when the macro has an `#event`, and `/doevents` calls the Subs for the ones that match |
+| `#include file`, `#turbo [n]` | an include is read once |
+| `/echo`, `/beep`, `/noparse`, `/end`, `/endmacro` | `/echo` and the rest of the lines are sent as typed; `/beep` is accepted and silent; `/noparse cmd` sends `cmd` with its `${...}` left as written |
+| `${Math.Calc[...]}`, `${anything}` | read through the TLOs, innermost first; a macro variable answers before a TLO of the same name; `${Macro.Name}`, `${Macro.Return}`, `${Macro.Params}` |
+| `\|` | starts a comment outside `()`, `[]`, `${}` and quotes |
+
+Not supported: `#chat`, `#define`, `#bind`, `#warning` and the other `#` lines (read and ignored), `/bind`, `/break`,
+`/continue`, `/mqlog`, `/ini`, `/call` of another macro's file, `/endmacro` with arguments, and macros the server ships.
+Differences from MQ: a value's `${...}` text is never parsed again (the same rule as every `${...}` here, "TLOs"
+above); a line the macro itself or a script wrote to chat (an `/echo`) is not an `#event`.
 
 ## Lua plugins
 

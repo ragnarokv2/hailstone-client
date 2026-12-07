@@ -162,6 +162,8 @@ add_library(hailstone_engine STATIC
   src/mq/commands.cpp
   src/mq/nav_commands.cpp
   src/mq/event_pattern.cpp
+  src/mq/macro.cpp
+  src/mq/macro_host.cpp
   src/mq/lua_mq.cpp
   src/mq/lua_mq_web.cpp
   src/mq/lua_hailstone.cpp
@@ -1315,6 +1317,7 @@ if(HAILSTONE_BUILD_TESTS)
     tests/actors_test.cpp
     tests/mq_script_path_test.cpp
     tests/mq_event_pattern_test.cpp
+    tests/mq_macro_test.cpp
     tests/lua_social_test.cpp
     tests/code_syntax_test.cpp
     tests/native_plugins_test.cpp

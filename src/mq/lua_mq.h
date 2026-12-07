@@ -3,8 +3,8 @@
 // MacroQuest Lua scripts, built in: /lua run <name> [args] runs lua/<name>.lua (or lua/<name>/init.lua) with MQ's
 // `mq` module, so scripts written for MacroQuest run here: mq.TLO.Me.PctHPs(), mq.cmd / mq.cmdf, mq.delay(ms|'2s'
 // [, condition]), mq.event / mq.doevents, mq.bind, mq.imgui.init with MQ's ImGui table, mq.parse, mq.pickle,
-// mq.getAllSpawns, print / printf, require of the script's own modules. Only Lua scripts: MQ's old .mac macros are not
-// supported.
+// mq.getAllSpawns, print / printf, require of the script's own modules. MQ's old .mac macros are another host
+// (mq/macro_host.h, /macro).
 //
 // Every script runs in its own Lua state as a coroutine that the client resumes once a frame; mq.delay yields, and a
 // script that runs too long without yielding is paused until the next frame (MQ's turbo). The server decides what

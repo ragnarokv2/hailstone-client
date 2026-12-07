@@ -444,6 +444,8 @@ bool Registry::allow_tlo(const Context& ctx, std::string_view name) const {
 }
 
 Value Registry::tlo(const Context& ctx, std::string_view name, std::string_view index) const {
+    if (ctx.macro_var)
+        if (auto var = ctx.macro_var(name, index)) return *var;
     auto it = tlos_.find(name);
     if (it == tlos_.end() || !allow_tlo(ctx, it->first)) return Value::nil();
     return it->second.fn(ctx, index);

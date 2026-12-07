@@ -162,6 +162,10 @@ struct Context {
     // The running script's own folder (its mq.configDir, config/<name>/), which MacroQuest.Path[config] answers in
     // its place while a script asks; nullopt (or null) while the player, a macro or a plugin asks.
     std::function<std::optional<std::string>()> caller_config_path;
+    // A running .mac macro's variables (mq/macro.h): ${name[index]} is the macro's own variable when this answers, before
+    // any TLO of that name. The names "Macro.Name", "Macro.Return" and "Macro.Params" are the Macro TLO's reads. Null
+    // outside a macro's own lines.
+    std::function<std::optional<Value>(std::string_view name, std::string_view index)> macro_var;
 };
 
 // Who registered a TLO: the client itself, or an add-on (a compiled plugin's AddTopLevelObject). The Server

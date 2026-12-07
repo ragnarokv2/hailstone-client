@@ -1649,6 +1649,15 @@ Real estate is built to the original (docs/protocol/rof2-packets.md "Real estate
   - `String.Replace` results are cut to 2047 bytes (MQ's MAX_STRING less one is assumed).
   - `mq.doevents` handles events queued while it runs in the same call, one thread per event, returning to Lua between them.
   - Neither is checked against MacroQuest. Settle: its `MQ2StringType` Replace and `LuaEventProcessor::RunEvents`.
+- **`.mac` macros: details not checked against MacroQuest.** `player` (`mq/macro.cpp`, docs/plugins.md "MacroQuest macros")
+  - A bare `#turbo` runs 80 lines a frame (MQ's default and its limit are not checked); the default is 20.
+  - A `|` starts a comment outside `()`, `[]`, `${}` and quotes; MQ's own rule for a `|` mid-line is not checked.
+  - `/declare` of a name that exists in the scope leaves it as it is, with no message; `/varcalc` into a string
+    variable writes a whole number as an integer and others with two decimals; `/doevents flush` clears every
+    waiting line, named or not; a missing Sub argument is the text `NULL`.
+  - Not checked: the text of MQ's own error messages (ours are `[Macro] ...` with `file@line (Sub): line`), and
+    `${Math.Calc[...]}` giving `5.00` here (the TLO layer's float text) where MQ may print `5`.
+  - Settle: running the same macro in MacroQuest and comparing the chat.
 - **`Math.Dec` past 32 bits** `player` (`${Math.Dec[123456789ab]}`).
   - Held at 0xFFFFFFFF (-1), as strtoul does. MQ reads it with MSVC's `sscanf("%x")`, whose result there is not checked.
   - A blank-only index (where MQ's sscanf returns EOF and MQ uses an unset value) is NULL here.

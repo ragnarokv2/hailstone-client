@@ -276,6 +276,7 @@ one, the server's add-on rules decide whether it may.
 | Command | What it does |
 |---|---|
 | `/lua run <script> [args...]`, `/lua stop [script]`, `/lua pause [script]`, `/lua list` | Lua scripts. |
+| `/macro <name> [args...]` (`/mac`), `/endmacro`, `/mqpause [on\|off]` | MacroQuest `.mac` macros from `scripts/macros/<name>.mac` (docs/plugins.md "MacroQuest macros"). |
 | `/plugin list`, `/plugin <name> [load\|unload]` | Compiled plugins. |
 | `/nav ...` | Walk along the navigation mesh: `/nav target`, `/nav id <#>`, `/nav loc <y> <x> <z>`, `/nav door <name> [click]`, `/nav stop`, `/nav status`, `/nav option ...`, `/nav help`. |
 | `/afollow [on] [<distance>] [door\|nodoor] [spawn <id>]`, `/afollow off \| pause \| unpause \| help`, `/afollow debug [on\|off]` | Follow the target (or a spawn) along the way it walks, holding within the distance (10 at first); your movement keys stop it. `debug` writes a trace of the follow (and of your own place) to the log (docs/navigation.md). |

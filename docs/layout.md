@@ -47,8 +47,9 @@ hailstone/
                              plugins/<name>/ui/<pack>/ holds its Lua windows for each UI pack (docs/plugins.md)
   scripts/                   MacroQuest Lua scripts (docs/plugins.md): lua/ the scripts (lua/<name>.lua, or
                              lua/<name>/init.lua), the only place they run from; lua_modules/ the modules they share
-                             (require finds them, /lua run does not); config/<script>/ each script's mq.configDir,
-                             made as it starts
+                             (require finds them, /lua run does not); macros/ the classic .mac macros (/macro <name>
+                             runs macros/<name>.mac, docs/plugins.md "MacroQuest macros"); config/<script>/ each script's
+                             mq.configDir, made as it starts
   cfg/                       MacroQuest's .cfg command files for every server (AutoExec.cfg, InGame.cfg, zoned.cfg ...;
                              an autoexec/ subfolder first; docs/autoexec.md)
   textures/<pack>/           texture packs; display.texture_folder names one (empty: textures/default/). A pack built
@@ -863,7 +864,7 @@ macOS workflow's artifact (docs/updater.md "Making a release"), without the serv
 ## The first start
 
 Every start makes the data folder and these folders when missing (`platform::create_data_dirs()`): `ui/settings/`,
-`plugins/`, `scripts/config/`, `scripts/lua/`, `scripts/lua_modules/`, `textures/default/`, `maps/`, `servers/`, `logs/`, `screenshots/`, `bug-reports/` and
+`plugins/`, `scripts/config/`, `scripts/lua/`, `scripts/lua_modules/`, `scripts/macros/`, `textures/default/`, `maps/`, `servers/`, `logs/`, `screenshots/`, `bug-reports/` and
 `cache/`, so the player can see where plugins, scripts, texture packs and maps go.
 
 Existing ones are left alone; one that cannot be made is logged and the start goes on. Each writer also makes its own
