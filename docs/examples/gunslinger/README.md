@@ -27,8 +27,9 @@ gunslinger/
   ui/icons/*.png                     # copy to <plugin>/ui/<pack>/icons/
 ```
 
-Confirmed provider mapping: `IT90001` (item `900001`, Gnomish Flintlock) uses the revolver and `IT90002` (item
-`900002`, Tinkered Ricochet Pistol) uses the long-barrel pistol. The sawed-off is unassigned. The bullet is a
+The provider's model mapping is `IT90001` (Gnomish Flintlock) for the revolver and `IT90002`
+(Tinkered Ricochet Pistol) for the long-barrel pistol. These are IDFile model numbers, not database item IDs:
+item renumbering does not require rebuilding the pack. The sawed-off is unassigned. The bullet is a
 spare visual: the provider's bullets use ammo type 27 and the ammo slot is not drawn. Pistol type 5 is stock
 archery in the range slot, so the standard skill, ammo validation, and ranged animations apply. For another mapping,
 pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`. No ID is embedded in the generator.
@@ -68,7 +69,8 @@ files separately.
    the client won't invent the second leg. Require shot and impact cues at the right stages; don't bind an
    attack twice through two representations of the same shot.
 7. Copy `ui/icons` to the plugin's Modern and Gamepad folders, and use `icons.lua` to render them in owned
-   windows. Map the class, two item IDs, ammo item and ability IDs to the filenames there. The stock
+   windows. Map pistol art by IDFile model number where available. If a surface supplies only a database item ID,
+   resolve it through provider configuration; keep ammo and ability IDs in that configuration too. The stock
    `ui_icon` function is still a reader for built-in atlas cells, not a registration API. Stock hotbars and
    inventory continue using the metadata icons unless the plugin supplies a replacement surface.
 
