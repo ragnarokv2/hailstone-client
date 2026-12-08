@@ -55,6 +55,7 @@ PAGES = [
     ]),
     ("Server owners", [
         ("server/README.md", "Server-Support"),
+        ("docs/examples/gunslinger/README.md", "Gunslinger-Pack-Example"),
     ]),
     ("Project", [
         ("docs/plan.md", "Plan"),

@@ -1485,3 +1485,26 @@ TEST_CASE("the OP_Track reply's header and OP_ClearObject decoders") {
     CHECK(encode(ClearObject{1, -1}).data.size() == kClearObjectSize);
     CHECK_FALSE(decode_clear_object(AppPacket(to_wire(Op::ClearObject), bytes({1, 0, 0, 0, 2, 0, 0}))));
 }
+
+TEST_CASE("an extended creation row keeps its class, race, deity and city on the wire") {
+    CharCreateData offered;
+    offered.allocations.push_back({.index = 3, .base = {70, 80, 70, 70, 70, 70, 70}});
+    offered.combos.push_back({.race = 1, .class_ = 17, .deity = 396, .allocation_index = 3, .zone = 2});
+    const auto tables = decode_char_create_data(encode(offered));
+    REQUIRE(tables);
+    const auto request = default_char_create(*tables, tables->combos.at(0), 1);
+    REQUIRE(request);
+    REQUIRE(validate_char_create(*tables, *request));
+    const auto sent = decode_char_create(encode(*request));
+    REQUIRE(sent);
+    CHECK(sent->class_ == 17);
+    const auto approval = decode_name_approval(encode(NameApproval{"Example", sent->race, sent->class_, sent->deity, 0}));
+    REQUIRE(approval);
+    CHECK(approval->class_ == 17);
+    CHECK(sent->race == 1);
+    CHECK(sent->deity == 396);
+    CHECK(sent->start_zone == 2);
+    auto invalid = *request;
+    invalid.race = 2;
+    CHECK_FALSE(validate_char_create(*tables, invalid));
+}

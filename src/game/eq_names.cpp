@@ -6,6 +6,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -84,13 +85,17 @@ struct ClassNameOverride {
 };
 struct ClassNameOverrides {
     std::mutex mutex;
-    std::array<std::vector<ClassNameOverride>, std::size(kClasses)> classes;
+    std::unordered_map<std::uint32_t, std::vector<ClassNameOverride>> classes;
     std::atomic<bool> any{false};
+    std::atomic<std::uint32_t> mask{0xffffu};
     std::atomic<std::uint64_t> revision{1};
 
     void changed() { // under the lock
-        any.store(std::any_of(classes.begin(), classes.end(), [](const auto& v) { return !v.empty(); }),
-                  std::memory_order_release);
+        std::uint32_t bits = 0xffffu;
+        for (const auto& slot : classes)
+            if (slot.first <= 32) bits |= 1u << (slot.first - 1);
+        mask.store(bits, std::memory_order_release);
+        any.store(!classes.empty(), std::memory_order_release);
         revision.fetch_add(1, std::memory_order_acq_rel);
     }
 };
@@ -99,14 +104,15 @@ ClassNameOverrides& overrides() {
     return o;
 }
 
-// The latest owner's names for player class `class_id` (1-16), either of which may be empty.
+// The latest owner's names for a stock or extended player class; either may be empty.
 std::optional<std::pair<std::string, std::string>> override_of(std::uint32_t class_id) {
     ClassNameOverrides& o = overrides();
-    if (!o.any.load(std::memory_order_acquire) || class_id < 1 || class_id > std::size(kClasses)) return std::nullopt;
+    if (!o.any.load(std::memory_order_acquire)) return std::nullopt;
     std::lock_guard lock(o.mutex);
-    const auto& owners = o.classes[class_id - 1];
-    if (owners.empty()) return std::nullopt;
-    return std::pair{owners.back().name, owners.back().short_name};
+    const auto it = o.classes.find(class_id);
+    if (it == o.classes.end()) return std::nullopt;
+    const auto& entry = it->second.back();
+    return std::pair{entry.name, entry.short_name};
 }
 
 bool printable(std::string_view text) {
@@ -160,23 +166,31 @@ std::uint32_t chat_class_color(std::uint32_t class_id) {
 }
 
 std::string class_short_name(std::uint32_t class_id) {
+    if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
     if (class_id >= 1 && class_id <= std::size(kClasses)) {
-        if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
         return std::string(kClasses[class_id - 1].abbrev);
     }
     return class_name(class_id);
 }
 
+bool is_extended_player_class(std::uint32_t id) {
+    // Extension past RoF2: player ids still have to fit the roster's class byte.
+    return id > std::size(kClasses) && id <= 255 && !(id >= kGmClassFirst && id <= kGmClassLast) &&
+           std::none_of(std::begin(kNpcClasses), std::end(kNpcClasses), [id](const auto& p) { return p.first == id; });
+}
+
 bool set_class_name_override(std::uint64_t owner, std::uint32_t class_id, std::string_view name,
                              std::string_view short_name) {
-    if (owner == 0 || class_id < 1 || class_id > std::size(kClasses) || name.size() > kClassNameMax ||
+    if (owner == 0 || class_id == 0 || (class_id > std::size(kClasses) && !is_extended_player_class(class_id)) ||
+        name.size() > kClassNameMax ||
         short_name.size() > kClassShortNameMax || !printable(name) || !printable(short_name))
         return false;
     ClassNameOverrides& o = overrides();
     std::lock_guard lock(o.mutex);
-    auto& owners = o.classes[class_id - 1];
+    auto& owners = o.classes[class_id];
     std::erase_if(owners, [owner](const ClassNameOverride& e) { return e.owner == owner; });
     if (!name.empty() || !short_name.empty()) owners.push_back({owner, std::string(name), std::string(short_name)});
+    if (owners.empty()) o.classes.erase(class_id);
     o.changed();
     return true;
 }
@@ -186,8 +200,9 @@ void clear_class_name_overrides(std::uint64_t owner) {
     if (!o.any.load(std::memory_order_acquire)) return;
     std::lock_guard lock(o.mutex);
     bool erased = false;
-    for (auto& owners : o.classes)
-        erased |= std::erase_if(owners, [owner](const ClassNameOverride& e) { return e.owner == owner; }) > 0;
+    for (auto& slot : o.classes)
+        erased |= std::erase_if(slot.second, [owner](const ClassNameOverride& e) { return e.owner == owner; }) > 0;
+    std::erase_if(o.classes, [](const auto& slot) { return slot.second.empty(); });
     if (erased) o.changed();
 }
 
@@ -195,7 +210,7 @@ void clear_class_name_overrides() {
     ClassNameOverrides& o = overrides();
     if (!o.any.load(std::memory_order_acquire)) return;
     std::lock_guard lock(o.mutex);
-    for (auto& owners : o.classes) owners.clear();
+    o.classes.clear();
     o.changed();
 }
 
@@ -219,11 +234,14 @@ std::string class_list_name(std::span<const std::uint32_t> class_ids, bool abbre
     return out.empty() ? std::string("None") : out;
 }
 
+std::uint32_t display_class_mask() { return overrides().mask.load(std::memory_order_acquire); }
+
 std::string class_mask_name(std::uint32_t mask) {
+    mask &= display_class_mask();
     std::string out;
-    for (std::size_t c = 0; c < 16 && c < std::size(kClasses); ++c) {
+    for (std::uint32_t c = 0; c < 32 && (mask >> c) != 0; ++c) {
         if (!((mask >> c) & 1u)) continue;
-        const std::string short_name = class_short_name(static_cast<std::uint32_t>(c + 1));
+        const std::string short_name = class_short_name(c + 1);
         std::string_view a = short_name; // "WAR" -> "War"
         if (!out.empty()) out += '/';
         out += a.substr(0, 1);

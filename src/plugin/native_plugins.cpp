@@ -1246,7 +1246,7 @@ void h_set_class_name(void* h, std::uint32_t class_id, const char* name, const c
     if (!may_extend(l, "set_class_name")) return;
     const std::string_view n = name ? name : "", s = short_name ? short_name : "";
     if (!game::set_class_name_override(l.class_names_owner, class_id, n, s) && !std::exchange(l.class_name_refused, true))
-        log::warn("plugin {}: set_class_name({}) refused: a player class is 1-16, a name at most {} bytes and a short "
+        log::warn("plugin {}: set_class_name({}) refused: a valid player class id, a name at most {} bytes and a short "
                   "name at most {}, without control characters", l.name, class_id, game::kClassNameMax,
                   game::kClassShortNameMax);
 }

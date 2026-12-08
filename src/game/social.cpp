@@ -95,7 +95,10 @@ WhoParse parse_who_args(const std::string& args, const WhoContext& ctx, const Eq
                         class_set = matched = true;
                     }
                 }
-                for (std::uint32_t c = 1; c <= 16 && !matched; ++c) {
+                const auto mask = display_class_mask();
+                for (std::uint32_t bit = 0; bit < 32 && !matched && (mask >> bit) != 0; ++bit) {
+                    if (!(mask & (1u << bit))) continue;
+                    const auto c = bit + 1;
                     if (auto n = class_name_override(c); n && iprefix(*n, w)) {
                         out.class_ = c;
                         class_set = matched = true;
@@ -279,8 +282,9 @@ std::vector<std::string> format_who_response(const net::WhoResponse& r, const Eq
             std::string klass;
             if (multiclass_masks && e.class_ != 0) {
                 std::vector<std::uint32_t> ids;
-                for (std::uint32_t c = 1; c <= 16; ++c)
-                    if (e.class_ & (1u << (c - 1))) ids.push_back(c);
+                const auto mask = e.class_ & display_class_mask();
+                for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit)
+                    if (mask & (1u << bit)) ids.push_back(bit + 1);
                 klass = class_list_name(ids, ids.size() > 1);
             } else if (e.class_ != 0) {
                 klass = who_class_text(strings, static_cast<std::int32_t>(e.class_), static_cast<std::int32_t>(e.level));

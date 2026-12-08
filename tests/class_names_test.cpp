@@ -117,7 +117,8 @@ TEST_CASE("class names: refused input changes nothing") {
     const auto revision = game::class_names_revision();
     const std::string longest(game::kClassNameMax, 'x');
     CHECK_FALSE(game::set_class_name_override(7, 0, "Nobody", "NOB"));                   // not a player class
-    CHECK_FALSE(game::set_class_name_override(7, 17, "Nobody", "NOB"));
+    CHECK_FALSE(game::set_class_name_override(7, 40, "Nobody", "NOB")); // reserved NPC id
+    CHECK_FALSE(game::set_class_name_override(7, 256, "Nobody", "NOB"));
     CHECK_FALSE(game::set_class_name_override(7, 20, "Nobody", "NOB"));                  // a guildmaster follows its class
     CHECK_FALSE(game::set_class_name_override(0, 1, "Nobody", "NOB"));                   // no owner
     CHECK_FALSE(game::set_class_name_override(7, 1, longest + "x", "VAN"));              // 33 bytes
@@ -183,4 +184,22 @@ TEST_CASE("class names: MQ's Class members and spawn searches") {
     game::clear_class_name_overrides(11);
     CHECK(p("${Me.Class}") == "Cleric");
     CHECK(p("${SpawnCount[npc class Vanguard]}") == "0");
+}
+
+TEST_CASE("extended class names are scoped without changing stock identities") {
+    Clean clean;
+    CHECK(game::class_name(17) == "Class 17");
+    CHECK(game::class_mask_name(1u << 16).empty());
+    REQUIRE(game::set_class_name_override(7, 17, "Artificer", "ART"));
+    CHECK(game::class_name(17) == "Artificer");
+    CHECK(game::class_short_name(17) == "ART");
+    CHECK(game::class_mask_name((1u << 16) | 1u) == "War/Art");
+    CHECK(game::stock_class_name(17) == "Class 17");
+    REQUIRE(game::set_class_name_override(8, 17, "", "NEW"));
+    CHECK(game::class_name(17) == "Class 17");
+    CHECK(game::class_short_name(17) == "NEW");
+    game::clear_class_name_overrides(8);
+    CHECK(game::class_name(17) == "Artificer");
+    game::clear_class_name_overrides(7);
+    CHECK(game::class_short_name(17) == "Class 17");
 }

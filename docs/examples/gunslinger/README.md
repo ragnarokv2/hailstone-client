@@ -1,0 +1,80 @@
+# Gunslinger pack example
+
+All GLB meshes, material maps, UI icons, particle recipes, and PCM sounds are generated from original code. No
+game archives, reference art, proprietary data or third-party assets are needed. The repo does not contain the
+generated files. This is an SDK example, not a shipping plugin: `plugin.cpp` and `icons.lua` are intended to be
+copied into the provider's separate add-on project.
+
+## Build and install
+
+Use Python 3.10 or later, no dependencies. From the client checkout, build into a **new** folder outside Git:
+
+```sh
+python tools/gen_gunslinger_pack.py /path/to/Hailstone/textures/gunslinger --revolver 90001 --long-barrel 90002
+```
+
+`/path/to/Hailstone` is Hailstone's data folder, not the game directory (see [folder layout](../../layout.md)).
+Select `gunslinger` under Options ? Graphics ? Texture Pack, or set `texture_folder = gunslinger` in `[display]`
+in that server's character settings. Keep this pack off unrelated servers where IT numbers or spell IDs can collide.
+
+```text
+gunslinger/
+  models/items/it90001.glb, it90002.glb
+  item-materials/gs_pack_*.png       # base colors and roughness maps
+  unmapped/sawed_off.glb, bullet.glb
+  m2/gs_pack_*.hfx, *.png, *.wav     # authored particles and synthesized sounds; no MPQ required
+  m2/eqspell_overrides.txt, spell_visuals.txt   # only when spell IDs were supplied
+  ui/icons/*.png                     # copy to <plugin>/ui/<pack>/icons/
+```
+
+Confirmed provider mapping: `IT90001` (item `900001`, Gnomish Flintlock) uses the revolver and `IT90002` (item
+`900002`, Tinkered Ricochet Pistol) uses the long-barrel pistol. The sawed-off is unassigned. The bullet is a
+spare visual: the provider's bullets use ammo type 27 and the ammo slot is not drawn. Pistol type 5 is stock
+archery in the range slot, so the standard skill, ammo validation, and ranged animations apply. For another mapping,
+pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`. No ID is embedded in the generator.
+
+When the provider confirms spell IDs, build into a new folder adding
+`--ranged-spell ID --fan-spell ID --dead-eye-spell ID --loaded-spell ID --ricochet-spell ID`.
+Unspecified IDs have no binding. Use `--hand right` only if the provider uses the right hand instead of
+the stock range item's left hand. If merging into an existing pack, merge spell INI blocks and check that spell
+and look IDs do not collide. Do not rebuild into a pack with old bindings unless you remove or merge those old
+files separately.
+
+## Provider registration checklist
+
+1. Gate all additions on the verified world session. Give the compiled add-on `extend` and `login` for pre-game naming;
+   the optional creation table rewrite needs `packets`, and plugin UI art needs `ui`. Build the example against
+   `sdk/` alone. Replace the identity and opt-in stubs with the provider's real checks outside this repository.
+2. Register class 17 as **Gunslinger**, short **GUN** (the server handoff supersedes the original **GNS** brief).
+   Keep the internal Bard and class mask the server uses. Send 17 in the Hailstone roster only when the rule
+   allows; do not synthesize it from an ordinary Bard row. Set extended display bits only for characters to
+   which they actually apply. The example uses no custom gameplay rules.
+3. Offer the authorized race/deity/city/expansion/allocation rows for Human (1), Half Elf (7), Dwarf (8) and
+   Gnome (12) only. Prefer sending them from the world. If the world requires the plugin to append them instead,
+   fill in `kApprovedRows` and enable the rewrite only on a verified per-session creation offer. Without those
+   gates it adds nothing. Both creation packets send the selected class unchanged.
+4. Configure type 5 and the two item/IDFile mappings above on the provider. Supply the starting equipment and
+   appearance as authoritative server data; the example does not dress the creation preview or rewrite a Bard.
+5. Bind the confirmed spell/AA records in the provider's own client files: `spells_us.txt` names spell IDs and
+   `dbstr_us.txt` supplies AA title text at the string IDs referenced by the AA records. Do not assume an
+   AA record ID is its title string ID. The reported range is 60001?60007, covering Hot Lead, Fan the Hammer,
+   Dead Eye, Loaded to the Gills and a Ricochet proc. The per-ID mapping has not been confirmed here; do not
+   generate placeholder name rows or quietly assign one of those numbers.
+6. Publish confirmed ranged/ability cues at the existing spell stages. A plain ranged shot needs its own
+   configured spell presentation cue; a stock animation alone does not play the custom WAV. Fan the Hammer's
+   flash and sound repeat after 150 ms; server projectile events still control actual flight and hits. Dead Eye
+   plays the aim glow/cock at precast and fires at landing. Loaded to the Gills plays the reload click and
+   has a lasting state look. Ricochet uses the server's confirmed second projectile with its actual source/target;
+   the client won't invent the second leg. Require shot and impact cues at the right stages; don't bind an
+   attack twice through two representations of the same shot.
+7. Copy `ui/icons` to the plugin's Modern and Gamepad folders, and use `icons.lua` to render them in owned
+   windows. Map the class, two item IDs, ammo item and ability IDs to the filenames there. The stock
+   `ui_icon` function is still a reader for built-in atlas cells, not a registration API. Stock hotbars and
+   inventory continue using the metadata icons unless the plugin supplies a replacement surface.
+
+## Checking the pack
+
+Check a pistol in hand, as a ground object and in the item preview; check the rule off and on in both UI packs.
+For an isolated presentation check, select the generated pack and use the existing model viewer's
+`--spell-id` and `--spell-stage` options (see [M2 model viewer](../../m2-models.md)). Test real server cues
+before distributing the pack: see [known gaps](../../unknowns.md#extended-ranged-presentation).

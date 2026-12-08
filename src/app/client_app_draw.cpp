@@ -620,7 +620,7 @@ void ClientApp::update_ui_host() {
     if (!h.login) h.login_action.reset();
     if (!h.char_select) h.char_select_action.reset();
     if (!h.char_create_view) h.char_create_action.reset();
-    h.char_create_open = screen_ == Screen::Create;
+    h.char_create_open = screen_ == Screen::Create && !create_view_.extended_classes;
     if (!h.char_create_submit) {
         h.char_create_submit = [this](const std::string& name, const net::CharCreate& cc) {
             if (!conn_) return;

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "assets/character.h"
+#include "assets/gltf_mesh.h"
 #include "assets/item_model_hooks.h"
 #include "assets/texture_overrides.h"
 #include "game/appearance.h"
@@ -567,4 +568,45 @@ TEST_CASE("character libraries: dressing real models on a worker while the main 
     next->model("HUM");
     worker.join();
     CHECK(textures > 0);
+}
+
+TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
+    const auto previous = texture_overrides().folder();
+    struct Restore {
+        std::filesystem::path path;
+        ~Restore() { texture_overrides().set_folder(path); }
+    } restore{previous};
+    test::ScratchDir scratch("item_glb");
+    const auto dir = scratch.path() / "models" / "items";
+    std::filesystem::create_directories(dir);
+    Mesh triangle;
+    triangle.vertices.resize(3);
+    triangle.vertices[1].position = {1.0f, 0.0f, 0.0f};
+    triangle.vertices[2].position = {0.0f, 0.0f, 1.0f};
+    triangle.indices = {0, 1, 2};
+    triangle.materials.resize(1);
+    triangle.parts.push_back({0, 3, 0});
+    auto write = [&](const char* name, const std::vector<std::byte>& bytes) {
+        std::ofstream out(dir / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        REQUIRE(out.good());
+    };
+    write("IT1000000123.GLB", write_glb(triangle));
+    write("it1000000124.glb", {std::byte{0}});
+    write("it1000000125.glb", write_glb(triangle, 123));
+    write("it0123.glb", write_glb(triangle));
+    texture_overrides().set_folder({});
+    CharacterLibrary lib;
+    CHECK_FALSE(lib.item_mesh(1000000123u));
+    texture_overrides().set_folder(scratch.path());
+    CHECK(lib.has_item(1000000123u));
+    const auto item = lib.item_mesh(1000000123u);
+    REQUIRE(item);
+    CHECK(item->mesh.indices.size() == 3);
+    CHECK(item->mesh.vertices[1].weights[0] == 1.0f);
+    CHECK_FALSE(lib.item_mesh(1000000124u));
+    CHECK_FALSE(lib.item_mesh(1000000125u));
+    CHECK_FALSE(texture_overrides().find_item_model(123));
+    texture_overrides().set_folder({});
+    CHECK_FALSE(lib.item_mesh(1000000123u));
 }

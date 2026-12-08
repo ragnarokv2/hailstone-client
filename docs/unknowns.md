@@ -21,6 +21,12 @@ An entry that could be `player` or `trace` is `player`. The 1.0 known-issues pag
 
 Short entries stay on one line.
 
+## Extended ranged presentation
+
+- **Alternate ranged pose and muzzle alignment.** `server` The server's existing archery animation and normal hand points are used. The effect offset is pack data and follows the spawn heading, not a muzzle bone. Verify the grip and muzzle alignment on each supported skeleton; a per-item layered pose is not wired into the stock player animation path.
+- **Extended ranged ability IDs and projectile cues.** `server` Sounds and particles bind to configured spell IDs, not guessed names or damage packets. The two-shot kit schedules visuals and audio 150 ms apart; two actual projectile/hit cues, the aim duration, and the Ricochet second leg need verified provider events and target IDs. A clip cannot invent a second target.
+- **Extended class creation and starting equipment acceptance.** `server` The entry is hidden without an offered combo and the model uses the ordinary creation preview. Verify the supported race/deity/city rows with the rule on and off, and confirm the provider's starting tint/equipment and roster wear models on a live session.
+
 ## Directed movement
 
 - **Remote spell-driven movement.** `server` Local flight uses the movement sweep and reports floor contact. Remote actors use interpolation and floor contact. The exact secondary arc flag and physics-effect strength scaling still need a matching encounter capture.

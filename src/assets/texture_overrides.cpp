@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -9,6 +10,7 @@
 
 #include "core/game_dir.h"
 #include "core/log.h"
+#include "core/path_utf8.h"
 
 namespace hailstone::assets {
 
@@ -90,6 +92,7 @@ void TextureOverrides::set_folder(const std::filesystem::path& folder) {
     std::error_code ec;
     if (!folder.empty() && std::filesystem::is_directory(folder, ec)) {
         auto& files = index->files;
+        const auto item_folder = folder / "models" / "items";
         // Of several files for one key the shallowest wins, then the first by path: never the order the folder
         // happens to be listed in, which differs between file systems (NTFS lists gfaydark/ before kbarkd.png, ext4
         // need not).
@@ -106,7 +109,21 @@ void TextureOverrides::set_folder(const std::filesystem::path& folder) {
         };
         for (auto it = std::filesystem::recursive_directory_iterator(folder, ec);
              !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-            if (!it->is_regular_file(ec) || !image_extension(it->path())) continue;
+            if (!it->is_regular_file(ec)) continue;
+            const auto& path = it->path();
+            if (path.parent_path() == item_folder && lower(path_utf8(path.extension())) == ".glb") {
+                const auto stem = lower(path_utf8(path.stem()));
+                if (!stem.starts_with("it") || stem.size() < 3 || stem[2] == '0') continue;
+                const char* end = stem.data() + stem.size();
+                std::uint32_t number = 0;
+                const auto parsed = std::from_chars(stem.data() + 2, end, number);
+                if (parsed.ec == std::errc{} && parsed.ptr == end && number <= 2147483647u) {
+                    auto [slot, added] = index->item_models.try_emplace(number, path);
+                    if (!added && path < slot->second) slot->second = path;
+                }
+                continue;
+            }
+            if (!image_extension(path)) continue;
             std::string stem = stem_of(it->path().filename().string());
             // A zone's subfolder keys its files apart, and they stand for the bare name too unless a shallower file
             // does.
@@ -139,6 +156,13 @@ std::optional<std::filesystem::path> TextureOverrides::find(std::string_view nam
         if (auto it = files.find(lower(zone) + "/" + stem); it != files.end()) return it->second;
     auto it = files.find(stem);
     if (it == files.end()) return std::nullopt;
+    return it->second;
+}
+
+std::optional<std::filesystem::path> TextureOverrides::find_item_model(std::uint32_t number) const {
+    const auto current = index();
+    const auto it = current->item_models.find(number);
+    if (it == current->item_models.end()) return std::nullopt;
     return it->second;
 }
 

@@ -117,6 +117,7 @@ LightSource char_select_key_light(const glm::vec3& feet, float height, const glm
 }
 
 bool particle_glows(const assets::EmitterDefinition& definition) {
+    if (definition.explicit_glow) return *definition.explicit_glow && definition.additive != 0;
     // Find threads are emissive guide lines; pooling all their colours would wash a broad patch of ground white.
     if (definition.billboard == kTrailStrandBillboard) return false;
     std::string name = definition.texture;

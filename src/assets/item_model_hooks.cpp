@@ -1,7 +1,11 @@
 #include "assets/item_model_hooks.h"
 
 #include <exception>
+#include <utility>
 
+#include "assets/gltf_mesh.h"
+#include "assets/texture_overrides.h"
+#include "core/game_dir.h"
 #include "core/hook_list.h"
 #include "core/log.h"
 
@@ -23,6 +27,18 @@ std::size_t item_model_source_count() { return sources().size(); }
 void truncate_item_model_sources_for_tests(std::size_t count) { sources().truncate_for_tests(count); }
 
 std::optional<ExtraItemModel> find_extra_item_model(std::uint32_t number) {
+    // Extension past RoF2: explicit pack overrides use the same path as extension-supplied item meshes.
+    if (auto path = texture_overrides().find_item_model(number)) {
+        constexpr std::uint64_t kMaxItemGlbBytes = 64u << 20;
+        std::string why = "cannot read item GLB";
+        if (auto data = read_file(*path, kMaxItemGlbBytes)) {
+            if (auto glb = read_glb(*data, &why); glb && !glb->mesh.indices.empty()) {
+                if (glb->source_hash == 0) return ExtraItemModel{std::move(glb->mesh)};
+                why = "zone model source hash is not an item override";
+            }
+        }
+        log::warn("IT{}: {}", number, why);
+    }
     for (const ItemModelSource& s : sources().entries()) {
         try {
             if (auto model = s.find(number)) return model;
@@ -34,6 +50,7 @@ std::optional<ExtraItemModel> find_extra_item_model(std::uint32_t number) {
 }
 
 bool has_extra_item_model(std::uint32_t number) {
+    if (texture_overrides().find_item_model(number)) return true;
     for (const ItemModelSource& s : sources().entries()) {
         try {
             if (s.has ? s.has(number) : s.find(number).has_value()) return true;

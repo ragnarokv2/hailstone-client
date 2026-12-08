@@ -199,11 +199,12 @@ void StatsUi::draw(net::GameConnection& conn, const ClassColors& class_colors) {
     ImGui::Text("%s  level %d %s", profile->name.c_str(), sheet.level, game::race_name(sheet.race).c_str());
     ImGui::SameLine();
     ui::text_with_rgb(game::class_name(sheet.class_id).c_str(), class_colors.color(sheet.class_id));
-    if (sheet.class_mask) {
+    if (const auto mask = sheet.class_mask & game::display_class_mask()) {
         ImGui::TextDisabled("classes:");
         bool shown_class = false;
-        for (std::uint32_t c = 1; c <= 16; ++c) {
-            if ((sheet.class_mask & (1u << (c - 1))) == 0) continue;
+        for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit) {
+            if ((mask & (1u << bit)) == 0) continue;
+            const auto c = bit + 1;
             if (shown_class) {
                 ImGui::SameLine();
                 ImGui::TextDisabled("/");

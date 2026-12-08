@@ -298,7 +298,7 @@ void ClientApp::update_pre_game(float dt) {
         }
         pre_game_shown_ = "create";
         pre_game_hidden_ = false;
-        const bool stock = ui_api_ && ui_api_->replaces("CharacterCreation");
+        const bool stock = !create_view_.extended_classes && ui_api_ && ui_api_->replaces("CharacterCreation");
         if (!stock) sync_create_model();
         else if (create_choice_ == std::array<std::uint32_t, 3>{})
             create_choice_ = {m->race, m->gender, m->class_id}; // the stock window dressed it

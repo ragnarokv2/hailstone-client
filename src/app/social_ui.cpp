@@ -58,7 +58,7 @@ void SocialUi::draw(net::GameConnection& conn, const ClassColors& class_colors) 
         v.name = m.name;
         v.level = static_cast<int>(m.level);
         v.klass = conn.guild_member_class(m.class_); // NMS: 1000 + mask as "War/Clr"
-        const auto classes = conn.server_ext().guild_member_classes(conn, m.class_) & 0xffffu;
+        const auto classes = conn.server_ext().guild_member_classes(conn, m.class_) & game::display_class_mask();
         const auto first_class = classes ? static_cast<std::uint32_t>(std::countr_zero(classes) + 1) : m.class_;
         v.class_rgb = class_colors.color(first_class);
         v.rank = game::guild_rank_name(m.rank);

@@ -19,6 +19,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -85,6 +86,8 @@ struct EmitterDefinition {
     // Hailstone (not in the EDD): an extension's mesh layer whose texture repeats, 1 across and 2 up and down (an
     // M2 texture's flags); 0: clamped at its edges, as every EQ particle's.
     std::uint32_t wrap = 0;
+    // Authored effects can explicitly opt in or out; classic emitters keep the text-based heuristic.
+    std::optional<bool> explicit_glow;
 };
 
 // Parses an EDD file. Throws std::runtime_error for a missing magic, a version

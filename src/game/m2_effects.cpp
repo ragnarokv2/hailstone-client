@@ -1,5 +1,7 @@
 #include "game/m2_effects.h"
 
+#include "game/authored_effect.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -560,6 +562,7 @@ struct Index {
         std::shared_ptr<const M2Model> model; // null: it does not read
         std::shared_ptr<const assets::M2Skin> skin; // null: none (its particles alone are drawn)
     };
+    std::map<std::string, std::shared_ptr<const std::vector<AuthoredParticle>>> recipes;
     std::map<std::string, Loaded> models; // by lower-case name and sequence
     // Read when a look first needs them; Spell.dbc (large) only for a spelldbc.
     std::shared_ptr<const assets::SpellDbcTables> tables, spell_tables;
@@ -882,10 +885,29 @@ bool m2_spell_effect(const SpellStageRequest& request, std::vector<StageEffect>&
     const glm::mat4 stage_frame = placing(s->offset, s->turn, s->pitch);
     std::array<std::vector<M2KitRun::Part>, 2> parts; // the target's, the caster's
     for (const Want& w : wants) {
-        const Index::Loaded loaded = model_of(*idx, assets::m2_file_name(w.model.m2model), s->sequence);
-        // A missile's plays until it lands, a state's until its buff goes (finish()).
-        const float seconds = stage >= 2 ? -1.0f : s->seconds;
-        auto run = make_m2_effect(loaded.model, loaded.skin, w.model.scale * s->scale, seconds, false, s->sequence);
+        std::unique_ptr<EffectRun> run;
+        const float scale = w.model.scale * s->scale;
+        const std::string name = lower(base_name(w.model.m2model));
+        if (name.ends_with(".hfx")) {
+            // Extension past RoF2: read a recipe from the selected pack only, never an archive.
+            auto [slot, fresh] = idx->recipes.try_emplace(name);
+            if (fresh) {
+                if (idx->folder)
+                    if (auto path = file_in(*idx->folder, name))
+                        if (auto bytes = read_file(*path, 16384)) {
+                            auto particles = parse_authored_effect(as_text(*bytes));
+                            if (!particles.empty())
+                                slot->second = std::make_shared<const std::vector<AuthoredParticle>>(std::move(particles));
+                        }
+                if (!slot->second) log::warn("spell recipe {}: missing or invalid", name);
+            }
+            if (slot->second && std::isfinite(scale) && scale > 0.0f && scale <= 128.0f)
+                run = std::make_unique<AuthoredEffect>(slot->second, scale, stage >= 2);
+        } else {
+            const Index::Loaded loaded = model_of(*idx, assets::m2_file_name(w.model.m2model), s->sequence);
+            const float seconds = stage >= 2 ? -1.0f : s->seconds;
+            run = make_m2_effect(loaded.model, loaded.skin, scale, seconds, false, s->sequence);
+        }
         if (!run) continue;
         M2KitRun::Part p;
         p.run = std::move(run);
@@ -962,8 +984,16 @@ std::unique_ptr<EffectRun> m2_spawn_model_effect(std::string_view model, float s
 }
 
 std::optional<std::vector<std::byte>> m2_effect_texture(std::string_view name) {
+    const auto ext = lower(name);
+    // Authored textures are loose PNGs only; the M2 archive path remains BLP-only.
+    if (ext.ends_with(".png")) {
+        const auto idx = index();
+        if (idx->folder)
+            if (auto path = file_in(*idx->folder, base_name(name))) return read_file(*path, 16u << 20);
+        return std::nullopt;
+    }
     // Any BLP: a spell stage's model or a held item's glow may name it.
-    if (!lower(name).ends_with(".blp")) return std::nullopt;
+    if (!ext.ends_with(".blp")) return std::nullopt;
     const auto idx = index();
     if (const auto archives = assets::pack_archives())
         if (auto bytes = archives->read(name)) return bytes;

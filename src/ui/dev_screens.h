@@ -564,6 +564,8 @@ struct CreateOption {
 };
 
 struct CharacterCreateView {
+    // Extension past RoF2: an offered extended row needs the dynamic screen, not the fixed stock layout.
+    bool extended_classes = false;
     std::vector<CreateOption> options; // valid combinations
     std::string name;
     std::uint32_t race = 1, class_id = 1, gender = 0;

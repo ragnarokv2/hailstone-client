@@ -452,6 +452,8 @@ Server-dependent systems stock EQEmu never sends keep their live checks open pas
 
 ## 2. Looks and sound
 
+- [ ] Verify the [extended ranged pack](examples/gunslinger/README.md) on its provider: creation rule and starting equipment, hand alignment, ability IDs and the server-confirmed Ricochet leg (see [known gaps](unknowns.md#extended-ranged-presentation)).
+
 - [x] Zone MSAA coverage on Radeon RX 9070 XT: alpha and LOD sample masks combined consistently in the colour and depth shaders. [Qualification limits](unknowns.md#world-rendering).
 - [x] **Grass AO with MSAA on Radeon RX 9070 XT.** Zero-height lawn blades no longer send NaN. A global resolve-write to AO-read barrier (spec-redundant, an unconfirmed driver workaround) is kept. [Qualification limits](unknowns.md#world-rendering).
 - [ ] **Re-test the RX 9070 XT grass AO flicker with the lawn NaN fix alone**; remove the AO memory barrier in `VkContext::begin_overlay` if it stays clear ([unknowns](unknowns.md#world-rendering)).

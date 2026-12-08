@@ -103,13 +103,15 @@ std::size_t EffectStills::show(ParticleSystem& particles, std::uint32_t key, std
         const bool mesh = !layer.triangles.empty();
         const std::string id = layer.texture + '|' + std::to_string(layer.grid.x) + 'x' + std::to_string(layer.grid.y) +
                                (layer.additive ? "+" : "a") + (mesh ? "t" : layer.streak ? "s" : "") +
-                               (mesh && layer.wrap ? "w" + std::to_string(layer.wrap) : "");
+                               (mesh && layer.wrap ? "w" + std::to_string(layer.wrap) : "") +
+                               (layer.glow ? (*layer.glow ? "g" : "n") : "");
         auto [slot, fresh] = definitions_.try_emplace(id, 0);
         if (fresh) {
             assets::EmitterDefinition d;
             d.name = "extension:" + id;
             d.texture = layer.texture;
             d.additive = layer.additive ? 1u : 0u;
+            d.explicit_glow = layer.glow;
             d.no_zwrite = 1;
             d.frames = std::max(1u, layer.grid.x * layer.grid.y);
             d.grid = glm::max(layer.grid, glm::uvec2(1));

@@ -15,6 +15,7 @@
 #include <lua.hpp>
 
 #include "app/lua_ui.h"
+#include "game/eq_names.h"
 #include "core/server_profile.h"
 #include "plugin/policy.h"
 #include "scratch_dir.h"
@@ -1438,4 +1439,23 @@ TEST_CASE("hs.LoginDo box...: the box set screen makes, edits, imports and plays
     pick.blocked = "This server has no box sets.";
     CHECK(ui("return hs.BoxSetsDo('start')") == "false");
     CHECK(ui("return (pcall(hs.BoxSetsDo, 'explode'))") == "false");
+}
+
+TEST_CASE("hs.CharacterCreate exposes an offered extended class only for its supplied combinations") {
+    constexpr std::uint64_t owner = 267;
+    struct Clear {
+        ~Clear() { game::clear_class_name_overrides(owner); }
+    } clear;
+    REQUIRE(game::set_class_name_override(owner, 17, "Artificer", "ART"));
+    Ui ui;
+    ui::CharacterCreateView v;
+    v.options.push_back({1, 1, 201, 2, {}, {}});
+    v.options.push_back({2, 1, 201, 2, {}, {}});
+    ui.host.char_create_view = &v;
+    CHECK(ui("return hs.CharacterCreateDo('class', 17)") == "false");
+    v.options.push_back({1, 17, 202, 3, {}, {}});
+    CHECK(ui("return hs.CharacterCreateDo('class', 17)") == "true");
+    CHECK(ui("local v = hs.CharacterCreate() return v.className .. '|' .. v.deities[1].id") == "Artificer|202");
+    CHECK(ui("return hs.CharacterCreateDo('race', 2)") == "true");
+    CHECK(ui("return hs.CharacterCreateDo('class', 17)") == "false");
 }

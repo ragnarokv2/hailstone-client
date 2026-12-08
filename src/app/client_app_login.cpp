@@ -1195,9 +1195,11 @@ void ClientApp::update_connection() {
                 e.name = c.name;
                 e.level = c.level;
                 e.race = c.race;
-                std::uint32_t mask = conn_->classes_mask(c.name);
-                for (std::uint32_t bit = 0; bit < 16; ++bit)
-                    if (mask & (1u << bit)) e.classes.push_back(bit + 1);
+                // Extension past RoF2: an extension-owned roster mask can carry additional player ids.
+                const std::uint32_t mask = conn_->classes_mask(c.name);
+                for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit)
+                    if ((mask & (1u << bit)) && (bit < 16 || game::is_extended_player_class(bit + 1)))
+                        e.classes.push_back(bit + 1);
                 if (e.classes.empty()) e.classes.push_back(c.class_);
                 e.zone = game::zone_long_name(c.zone);
                 if (e.zone.empty()) e.zone = "Zone " + std::to_string(c.zone);

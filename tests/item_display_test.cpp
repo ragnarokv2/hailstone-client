@@ -5,6 +5,7 @@
 
 #include "game/eq_strings.h"
 #include "game/item_compare.h"
+#include "game/eq_names.h"
 #include "game/item_display.h"
 #include "game/mechanics/character.h"
 #include "game/mechanics/tables.h"
@@ -877,4 +878,21 @@ TEST_CASE("Spell Slot Details: teal labels, gold slot numbers, a green duration,
           "A very long sentence that keeps going: and then");
     CHECK(game::stml_leading_label("(L65): x") == "(L65): x");
     CHECK(game::stml_leading_label("no colon") == "no colon");
+}
+
+TEST_CASE("item class text includes an extended mask bit only while registered") {
+    constexpr std::uint64_t owner = 259;
+    struct Clear {
+        ~Clear() { game::clear_class_name_overrides(owner); }
+    } clear;
+    net::Item item;
+    item.classes = 1u << 16;
+    game::ItemDisplayContext ctx;
+    const auto text = strings();
+    ctx.strings = &text;
+    CHECK(game::build_item_display(item, ctx).measured[3] == "Class: None");
+    REQUIRE(game::set_class_name_override(owner, 17, "Artificer", "ART"));
+    CHECK(game::build_item_display(item, ctx).measured[3] == "Class: ART ");
+    item.classes |= 0xffff;
+    CHECK(game::build_item_display(item, ctx).measured[3] == "Class:   ALL");
 }

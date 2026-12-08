@@ -35,6 +35,8 @@
 #include "core/log.h"
 #include "core/path_utf8.h"
 #include "game/appearance.h"
+#include "game/authored_effect.h"
+#include "game/light_list.h"
 #include "game/m2_effects.h"
 #include "game/particles.h"
 #include "game/sound_rules.h"
@@ -3650,4 +3652,74 @@ TEST_CASE("M2 creatures' own emitters: on the spawn's bones as drawn, sized by t
     run->layers(layers);
     REQUIRE(layers.size() == 1);
     CHECK(layers[0].quads.size() == 3);
+}
+
+TEST_CASE("authored spell effects play a second flash at 150 ms and emit light only while visible") {
+    using namespace hailstone::game;
+    constexpr auto recipe = "glow muzzle.png 0 0.07 1 0 0 0 0 0 2 1 0 1 .7 .2 1\n"
+                            "glow muzzle.png .15 .07 1 0 0 0 0 0 2 1 0 1 .7 .2 1\n";
+    const auto rows = parse_authored_effect(recipe);
+    REQUIRE(rows.size() == 2);
+    CHECK(parse_authored_effect("bad muzzle.png 0 0.07 1 0 0 0 0 0 2 1 0 1 .7 .2 1").empty());
+    CHECK(parse_authored_effect("glow ../muzzle.png 0 0.07 1 0 0 0 0 0 2 1 0 1 .7 .2 1").empty());
+    CHECK(parse_authored_effect("glow muzzle.png 0 inf 1 0 0 0 0 0 2 1 0 1 .7 .2 1").empty());
+    AuthoredEffect run(std::make_shared<const std::vector<AuthoredParticle>>(rows), 2.0f, false);
+    std::vector<EffectLayer> layers;
+    glm::mat4 world(1.0f);
+    world[3].x = 8.0f;
+    REQUIRE(run.update(.02f, world));
+    run.layers(layers);
+    REQUIRE(layers.size() == 1);
+    REQUIRE(layers[0].quads.size() == 1);
+    CHECK(layers[0].quads[0].position.x == 10.0f);
+    ParticleSystem particles(std::vector<EmitterDefinition>{});
+    EffectStills stills;
+    std::size_t shown = stills.show(particles, 1, layers, 0, 4);
+    CHECK_FALSE(particle_lights(particles, [](const auto&) { return glm::vec3(1); }, 4).empty());
+    layers.clear();
+    REQUIRE(run.update(.12f, world));
+    run.layers(layers);
+    CHECK(layers.empty());
+    shown = stills.show(particles, 1, layers, shown, 4);
+    CHECK(shown == 0);
+    CHECK(particle_lights(particles, [](const auto&) { return glm::vec3(1); }, 4).empty());
+    REQUIRE(run.update(.02f, world));
+    run.layers(layers);
+    REQUIRE(layers.size() == 1);
+    CHECK(layers[0].quads.size() == 1);
+    CHECK_FALSE(run.update(.08f, world));
+}
+
+TEST_CASE("a loose authored spell recipe loads through a named spell kit without archives") {
+    using namespace hailstone::game;
+    test::ScratchDir scratch("authored_spell");
+    const auto old = texture_overrides().folder();
+    struct Restore {
+        std::filesystem::path path;
+        ~Restore() { texture_overrides().set_folder(path); }
+    } restore{old};
+    const auto m2 = scratch.path() / "m2";
+    std::filesystem::create_directories(m2);
+    std::ofstream(m2 / "eqspell_overrides.txt") << "[spell 90001]\nspell_visual = 1000000001\n";
+    std::ofstream(m2 / "spell_visuals.txt") << "[spell_visual 1000000001]\ncast_leftweapon_m2model = pulse.hfx\n";
+    std::ofstream(m2 / "pulse.hfx") << "add pulse.png 0 .3 0 0 0 0 0 0 2 1 0 1 1 1 1\n";
+    texture_overrides().set_folder(scratch.path());
+    bool replaces = false;
+    std::vector<StageEffect> runs;
+    CHECK_FALSE(m2_spell_effect({90002, 0, EffectStage::Impact}, runs, replaces));
+    REQUIRE(m2_spell_effect({90001, 0, EffectStage::Impact}, runs, replaces));
+    REQUIRE(runs.size() == 1);
+    CHECK(runs[0].on_caster);
+    CHECK(replaces);
+    EffectPoints points;
+    points[3] = glm::vec3(3, 4, 5);
+    runs[0].run->set_points(points);
+    REQUIRE(runs[0].run->update(.016f, glm::mat4(1)));
+    std::vector<EffectLayer> layers;
+    runs[0].run->layers(layers);
+    REQUIRE(layers.size() == 1);
+    REQUIRE(layers[0].quads.size() == 1);
+    CHECK(layers[0].quads[0].position.z == 5.0f);
+    REQUIRE(layers[0].glow.has_value());
+    CHECK_FALSE(*layers[0].glow);
 }
