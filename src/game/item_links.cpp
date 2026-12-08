@@ -11,6 +11,7 @@ namespace hailstone::game {
 namespace {
 
 constexpr char kTag = '\x12';
+constexpr std::uint32_t kMaxStockLinkId = 0xfffffu;
 
 int hex_digit(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -304,15 +305,18 @@ std::string make_item_link(const net::Item& item, bool wide) {
     if (item.item_class == 0)
         for (const auto& c : item.contents)
             if (c.index < 6) augs[c.index] = c.item.id;
+    // Extension past RoF2: an out-of-range id needs a wide link even without the server's force-wide flag.
+    // Truncation would create a clickable link to a different item or augment.
+    wide = wide || item.id > kMaxStockLinkId ||
+           std::any_of(augs.begin(), augs.end(), [](std::uint32_t id) { return id > kMaxStockLinkId; });
     std::uint32_t hash = item_link_hash(item_link_hash_input(item));
     char body[128];
     if (wide)
         std::snprintf(body, sizeof body, "0%08X%08X%08X%08X%08X%08X%08X%1X%04X%02X%05X%08X", item.id, augs[0], augs[1],
                       augs[2], augs[3], augs[4], augs[5], 0u, 0u, 0u, item.ornament_icon & 0xfffffu, hash);
     else
-        std::snprintf(body, sizeof body, "0%05X%05X%05X%05X%05X%05X%05X%1X%04X%02X%05X%08X", item.id & 0xfffffu,
-                      augs[0] & 0xfffffu, augs[1] & 0xfffffu, augs[2] & 0xfffffu, augs[3] & 0xfffffu,
-                      augs[4] & 0xfffffu, augs[5] & 0xfffffu, 0u, 0u, 0u, item.ornament_icon & 0xfffffu, hash);
+        std::snprintf(body, sizeof body, "0%05X%05X%05X%05X%05X%05X%05X%1X%04X%02X%05X%08X", item.id, augs[0], augs[1],
+                      augs[2], augs[3], augs[4], augs[5], 0u, 0u, 0u, item.ornament_icon & 0xfffffu, hash);
     std::string s(1, kTag);
     s += body;
     s += item.name;
@@ -322,11 +326,11 @@ std::string make_item_link(const net::Item& item, bool wide) {
 
 std::string make_item_link(std::uint32_t item_id, std::string_view name, bool wide) {
     char body[128];
-    if (wide)
+    if (wide || item_id > kMaxStockLinkId)
         std::snprintf(body, sizeof body, "0%08X%08X%08X%08X%08X%08X%08X%1X%04X%02X%05X%08X", item_id, 0u, 0u, 0u, 0u,
                       0u, 0u, 0u, 0u, 0u, 0u, 0u);
     else
-        std::snprintf(body, sizeof body, "0%05X%05X%05X%05X%05X%05X%05X%1X%04X%02X%05X%08X", item_id & 0xfffffu, 0u,
+        std::snprintf(body, sizeof body, "0%05X%05X%05X%05X%05X%05X%05X%1X%04X%02X%05X%08X", item_id, 0u,
                       0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
     std::string s(1, kTag);
     s += body;

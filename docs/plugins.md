@@ -1202,7 +1202,7 @@ The `set_flag` rules:
 
 | Rule | Switch (where named) |
 |---|---|
-| wide item links (8-digit ids) | |
+| force wide item links (8 hex digits per ID), even for IDs that fit a stock link | |
 | every item usable (only the server checks) | |
 | Hide for every class | |
 | alternate abilities from level 1 | |
@@ -1218,6 +1218,8 @@ The `set_flag` rules:
 - `backstab_either_hand` is for a server whose backstab uses the better hand.
 - `solo_adventure` is for a server that takes solo adventures: stock EQEmu drops such a request unanswered, so without
   it the client stops the request with its own line.
+- Item links automatically use the wide form when an item or augment ID exceeds the stock limit of 20 bits.
+  The force-wide switch also uses it for ordinary IDs. Stock-size links stay unchanged without the switch.
 - Clients older than a switch ignore it.
 - `block_fast_camp` (`HAILSTONE_FLAG_BLOCK_CLIENT_FAST_CAMP`) applies while the extension is active. It leaves the saved player
   preference in place. A camp that started under the restriction keeps its countdown if the extension stops.

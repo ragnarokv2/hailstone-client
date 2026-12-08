@@ -41,6 +41,20 @@ the stock range item's left hand. If merging into an existing pack, merge spell 
 and look IDs do not collide. Do not rebuild into a pack with old bindings unless you remove or merge those old
 files separately.
 
+## Provider item IDs
+
+Keep these database IDs in provider configuration. They are not lookup keys for pack models.
+
+| Item | Database ID | Model |
+|---|---:|---|
+| Gnomish Flintlock | 9100001 | `IT90001` |
+| Tinkered Ricochet Pistol | 9100002 | `IT90002` |
+| Lead Shot | 9100010 | ? |
+| Silvered Shot | 9100011 | ? |
+| Black Powder | 9100020 | ? |
+| Lead Ingot | 9100021 | ? |
+| Clockwork Spring | 9100022 | ? |
+
 ## Provider registration checklist
 
 1. Gate all additions on the verified world session. Give the compiled add-on `extend` and `login` for pre-game naming;
@@ -58,9 +72,9 @@ files separately.
    appearance as authoritative server data; the example does not dress the creation preview or rewrite a Bard.
 5. Bind the confirmed spell/AA records in the provider's own client files: `spells_us.txt` names spell IDs and
    `dbstr_us.txt` supplies AA title text at the string IDs referenced by the AA records. Do not assume an
-   AA record ID is its title string ID. The reported range is 60001?60007, covering Hot Lead, Fan the Hammer,
-   Dead Eye, Loaded to the Gills and a Ricochet proc. The per-ID mapping has not been confirmed here; do not
-   generate placeholder name rows or quietly assign one of those numbers.
+   AA record ID is its title string ID. The confirmed ranges are spells 60001?60004 and AAs 60001?60007.
+   The per-ID names, AA title string IDs, and the separate ordinary-shot and Ricochet cues have not been confirmed
+   here; do not generate placeholder name rows or infer which record to bind.
 6. Publish confirmed ranged/ability cues at the existing spell stages. A plain ranged shot needs its own
    configured spell presentation cue; a stock animation alone does not play the custom WAV. Fan the Hammer's
    flash and sound repeat after 150 ms; server projectile events still control actual flight and hits. Dead Eye
