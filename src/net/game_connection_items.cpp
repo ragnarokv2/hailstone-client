@@ -501,6 +501,8 @@ void GameConnection::set_held_model(int held, int item_slot) {
     if (item) look = game::worn_look(*item, item_slot == kSlotSecondary ? game::kSlotSecondary : game::kSlotPrimary);
     game::Appearance& a = it->second.appearance;
     const auto slot = static_cast<std::uint8_t>(held);
+    log::info("held model: hand {} from slot {} item {} idfile '{}' type {} -> model {}", held, item_slot,
+              item ? item->id : 0u, item ? item->id_file : std::string(), item ? item->item_type : 0, look.material);
     game::apply_wear_change(a, slot, look.material, 0, look.tint);
     // SetHeldModel's last step (quiet 0, online): {spawn id, the model number, tint, slot}. Stock EQEmu relays it to
     // the other clients in the zone (Client::Handle_OP_WearChange) and keeps no state of it, so a later zone-in shows

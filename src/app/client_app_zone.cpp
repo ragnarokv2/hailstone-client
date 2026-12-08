@@ -1312,6 +1312,7 @@ void ClientApp::update_missiles() {
             }
             delay = game::missile_launch_delay(anim_clip, p.range);
         }
+        log::info("missile packet: model '{}' item {} type {} skill {}", p.model, p.item_id, p.item_type, p.skill);
         log::debug("missile {} from {} at {} ({} type {} range {}), launch in {} ms", p.model, p.source_id, p.target_id,
                    p.item_id, p.item_type, p.range, delay);
         missiles_.add(game::make_missile(p, now, delay));
