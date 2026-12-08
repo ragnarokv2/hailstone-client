@@ -1117,7 +1117,10 @@ TEST_CASE("DBC: a table's fields, strings and rows by id; damaged files refused,
     auto bad_magic = bytes;
     bad_magic[0] = std::byte{'X'};
     CHECK_FALSE(read_dbc(bad_magic, &why));
-    CHECK_FALSE(read_dbc(t.bytes(8), &why)); // records narrower than their fields
+    auto too_narrow = bytes;
+    put32(too_narrow, 12, 8); // record size in the header: narrower than the declared fields
+    CHECK_FALSE(read_dbc(too_narrow, &why));
+    CHECK(why == "DBC records smaller than their fields");
     // Every cut and every byte changed: refused or read, never past its end (run it under HAILSTONE_SANITIZE).
     for (std::size_t n = 0; n < bytes.size(); ++n) {
         (void)read_dbc(std::span(bytes).first(n));
