@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Servers can supply sparse AA strings and display-only spell names. World objects and projectiles prefer explicitly selected item GLBs over same-named zone actors.
 - Links for items or augments above the stock 20-bit ID limit now use the wide form instead of linking to the wrong item.
 - Server extensions can name extra player classes and offer their own creation combinations. Texture packs can supply item GLBs and original spell particles; no new content is installed by default.
 - A spawn that dies now plays its race's death sound, as RoF2 does: an NPC's as it falls, and the local player's beside the death music. A corpse that was already dead when first seen stays silent.

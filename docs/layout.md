@@ -610,6 +610,10 @@ Beside them go `hailstone.cfg` and the folders `scripts/` and `plugins/` (docs/p
 `servers/<profile>/` under the same names. Hailstone's server script (server/README.md) sends them; no web server is
 needed.
 
+For sparse display text, add `dbstr_extra.txt` (`id^type^text^` rows) or `spell_names.txt` (`id^name` rows)
+to the selected server's `assets/` folder. They supplement the normal tables and cannot define spells or
+alter spell-file checksums. The base game folder is not edited.
+
 #### The download
 
 At a login's first zone-in the client asks the zone for the list (path, size, SHA-256) and, before asking for spawns

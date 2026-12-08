@@ -592,6 +592,7 @@ TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
         REQUIRE(out.good());
     };
     write("IT1000000123.GLB", write_glb(triangle));
+    write("it90010.glb", write_glb(triangle)); // ordinary IT range, as used on a projectile
     write("it1000000124.glb", {std::byte{0}});
     write("it1000000125.glb", write_glb(triangle, 123));
     write("it0123.glb", write_glb(triangle));
@@ -600,6 +601,8 @@ TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
     CHECK_FALSE(lib.item_mesh(1000000123u));
     texture_overrides().set_folder(scratch.path());
     CHECK(lib.has_item(1000000123u));
+    CHECK(lib.has_item(90010u));
+    CHECK(lib.item_mesh(90010u));
     const auto item = lib.item_mesh(1000000123u);
     REQUIRE(item);
     CHECK(item->mesh.indices.size() == 3);

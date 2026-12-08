@@ -10,18 +10,19 @@ copied into the provider's separate add-on project.
 Use Python 3.10 or later, no dependencies. From the client checkout, build into a **new** folder outside Git:
 
 ```sh
-python tools/gen_gunslinger_pack.py /path/to/Hailstone/textures/gunslinger --revolver 90001 --long-barrel 90002
+python tools/gen_gunslinger_pack.py /path/to/Hailstone/textures/gunslinger --revolver 90001 --long-barrel 90002 --bullet 90010
 ```
 
 `/path/to/Hailstone` is Hailstone's data folder, not the game directory (see [folder layout](../../layout.md)).
-Select `gunslinger` under Options ? Graphics ? Texture Pack, or set `texture_folder = gunslinger` in `[display]`
-in that server's character settings. Keep this pack off unrelated servers where IT numbers or spell IDs can collide.
+Select `gunslinger` under Options ? Graphics ? Texture Pack, or put `display.texture_folder=gunslinger` in
+the Hailstone root `hailstone.ini` and, if the character has an override, its own `hailstone.ini` under
+`servers/<profile>/characters/<world>/<character>/`. Hailstone uses dotted keys, not `[display]` sections. Keep this pack off unrelated servers where IT numbers or spell IDs can collide.
 
 ```text
 gunslinger/
-  models/items/it90001.glb, it90002.glb
+  models/items/it90001.glb, it90002.glb, it90010.glb
   item-materials/gs_pack_*.png       # base colors and roughness maps
-  unmapped/sawed_off.glb, bullet.glb
+  unmapped/sawed_off.glb
   m2/gs_pack_*.hfx, *.png, *.wav     # authored particles and synthesized sounds; no MPQ required
   m2/eqspell_overrides.txt, spell_visuals.txt   # only when spell IDs were supplied
   ui/icons/*.png                     # copy to <plugin>/ui/<pack>/icons/
@@ -29,10 +30,12 @@ gunslinger/
 
 The provider's model mapping is `IT90001` (Gnomish Flintlock) for the revolver and `IT90002`
 (Tinkered Ricochet Pistol) for the long-barrel pistol. These are IDFile model numbers, not database item IDs:
-item renumbering does not require rebuilding the pack. The sawed-off is unassigned. The bullet is a
-spare visual: the provider's bullets use ammo type 27 and the ammo slot is not drawn. Pistol type 5 is stock
-archery in the range slot, so the standard skill, ammo validation, and ranged animations apply. For another mapping,
-pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`. No ID is embedded in the generator.
+item renumbering does not require rebuilding the pack. The sawed-off is unassigned. Bullets use ammo type 27;
+the ammo slot is not drawn, but a server projectile naming `IT90010` uses the pack bullet in flight. A server
+still sending a stock arrow's model will still show that arrow. Pistol type 5 is stock archery in the range slot.
+The hand draws the model in its wear state: a server-supplied stock bow number will not be remapped to a pistol
+for unrelated characters. For another mapping, pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`.
+No ID is embedded in the generator.
 
 When the provider confirms spell IDs, build into a new folder adding
 `--ranged-spell ID --fan-spell ID --dead-eye-spell ID --loaded-spell ID --ricochet-spell ID`.
@@ -49,8 +52,8 @@ Keep these database IDs in provider configuration. They are not lookup keys for 
 |---|---:|---|
 | Gnomish Flintlock | 9100001 | `IT90001` |
 | Tinkered Ricochet Pistol | 9100002 | `IT90002` |
-| Lead Shot | 9100010 | ? |
-| Silvered Shot | 9100011 | ? |
+| Lead Shot | 9100010 | IT90010 in flight |
+| Silvered Shot | 9100011 | IT90010 in flight |
 | Black Powder | 9100020 | ? |
 | Lead Ingot | 9100021 | ? |
 | Clockwork Spring | 9100022 | ? |
@@ -70,11 +73,12 @@ Keep these database IDs in provider configuration. They are not lookup keys for 
    gates it adds nothing. Both creation packets send the selected class unchanged.
 4. Configure type 5 and the two item/IDFile mappings above on the provider. Supply the starting equipment and
    appearance as authoritative server data; the example does not dress the creation preview or rewrite a Bard.
-5. Bind the confirmed spell/AA records in the provider's own client files: `spells_us.txt` names spell IDs and
-   `dbstr_us.txt` supplies AA title text at the string IDs referenced by the AA records. Do not assume an
-   AA record ID is its title string ID. The confirmed ranges are spells 60001?60004 and AAs 60001?60007.
-   The per-ID names, AA title string IDs, and the separate ordinary-shot and Ricochet cues have not been confirmed
-   here; do not generate placeholder name rows or infer which record to bind.
+5. For display names alone, add `dbstr_extra.txt` and `spell_names.txt` under `servers/<profile>/assets/`;
+   no base game files are changed. AA titles at string IDs 60001?60004 are Hot Lead, 60005 is Fan the Hammer,
+   60006 is Dead Eye, and 60007 is Loaded to the Gills. Use one `<title_sid>^1^<name>^` line per ID. The exact
+   spell labels are `60001^Fan the Hammer`, `60002^Dead Eye`, `60003^Loaded to the Gills` and `60004^Ricochet`,
+   one per line. These are display labels only: the world still supplies gameplay definitions and must report
+   any ordinary-shot presentation cue or Ricochet's second projectile separately.
 6. Publish confirmed ranged/ability cues at the existing spell stages. A plain ranged shot needs its own
    configured spell presentation cue; a stock animation alone does not play the custom WAV. Fan the Hammer's
    flash and sound repeat after 150 ms; server projectile events still control actual flight and hits. Dead Eye

@@ -2550,7 +2550,8 @@ the game's mesh, so where a player can walk does not change.
 An extension past RoF2: put IT-numbered binary glTFs directly in
 `PACK/models/items/it<number>.glb` (positive decimal IDFile number, no leading zero). The chosen pack's item
 mesh comes before other extension sources and the original game archives; unreadable or zone-specific files fall
-back. The same mesh supplies held equipment, ground items and item preview. The pack index is rebuilt when the
+back. The same mesh supplies held equipment, ground items, item preview, and projectile actors that name the IT number.
+It does not change the equipment or projectile ID sent by the server or replace inventory atlas icons. The pack index is rebuilt when the
 texture pack is set again. With no such files the old item path applies.
 
 Use the glTF frame above and put the grip at the origin; it uses the existing item attachment points and winding,

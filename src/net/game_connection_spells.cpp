@@ -25,6 +25,7 @@
 #include "game/mechanics/spell_gems.h"
 #include "net/remove_buff.h"
 #include "game/spa_ids.h"
+#include "core/server_string_ids.h"
 
 #include "game/distance.h"
 #include "net/packet_io.h"
@@ -47,9 +48,10 @@ void GameConnection::CharacterCacheDelete::operator()(CharacterCache* c) const {
 
 namespace {
 
-std::string spell_name(const game::SpellTable& table, std::uint32_t id) {
-    const auto* s = table.get(id);
-    return s ? s->name : "spell " + std::to_string(id);
+std::string spell_name(const game::EqStrings& strings, const game::SpellTable& table, std::uint32_t id) {
+    if (auto name = strings.db_string(id, core::kSpellNameOverlayType); !name.empty()) return name;
+    if (const auto* spell = table.get(id)) return spell->name;
+    return "spell " + std::to_string(id);
 }
 
 // How long after its OP_BeginCast's cast time a spell's OP_Action still counts as that cast's landing (the server's
@@ -184,7 +186,7 @@ void GameConnection::init_spells_from_profile(bool zone_reentry) {
         std::string g;
         for (int i = 0; i < game::kSpellGems; ++i) {
             auto id = spells_.gems[static_cast<std::size_t>(i)].spell;
-            if (id != game::kNoSpell) g += std::to_string(i + 1) + ":" + spell_name(*spell_table_, id) + " ";
+            if (id != game::kNoSpell) g += std::to_string(i + 1) + ":" + spell_name(strings_, *spell_table_, id) + " ";
         }
         return g.empty() ? std::string("empty") : g;
     }());
@@ -845,7 +847,7 @@ void GameConnection::handle_memorize_spell(const MemorizeSpell& m) {
         // CSpellBookWnd::FinishScribing.
         if (slot >= 0 && slot < game::kSpellBookSize) spells_.book[static_cast<std::size_t>(slot)] = static_cast<std::uint32_t>(spell);
         spells_.scribing.reset();
-        spell_message(12006, {spell_name(*spell_table_, static_cast<std::uint32_t>(spell))}); // You have finished scribing %1.
+        spell_message(12006, {spell_name(strings_, *spell_table_, static_cast<std::uint32_t>(spell))}); // You have finished scribing %1.
     };
     auto memorized = [&](std::int32_t gem, std::int32_t spell) {
         // CSpellBookWnd +0x254: 2 while a spell set is memorized (the next gem follows), else 0 (a memorise from the
@@ -853,7 +855,7 @@ void GameConnection::handle_memorize_spell(const MemorizeSpell& m) {
         FinishCallees q(
             spells_, *spell_table_,
             [&](std::uint32_t eqstr, std::int32_t id, std::uint32_t color) {
-                spell_message(eqstr, {spell_name(*spell_table_, static_cast<std::uint32_t>(id))}, color);
+                spell_message(eqstr, {spell_name(strings_, *spell_table_, static_cast<std::uint32_t>(id))}, color);
             },
             [this] { continue_set_mem(); }, [this] { close_spell_book(); });
         gems::finish_memorizing(set_mem_.mode, set_mem_.keep_open, static_cast<std::uint32_t>(gem), spell, now, q);
@@ -870,7 +872,7 @@ void GameConnection::handle_memorize_spell(const MemorizeSpell& m) {
         // ForgetMemorizedSpell @0x647d50 names the gem's own spell, and only a valid one (an empty gem a spell set
         // clears says nothing)
         if (!replacing && old != game::kNoSpell && spell_table_->get(old))
-            spell_message(12496, {spell_name(*spell_table_, old)}); // You forget %1.
+            spell_message(12496, {spell_name(strings_, *spell_table_, old)}); // You forget %1.
     };
     auto total = [this](std::int32_t spa) {
         std::int32_t v = 0;
@@ -1408,11 +1410,11 @@ void GameConnection::handle_spell(Op op, const AppPacket& p) {
             bool bard = it != world_.spawns.end() && it->second.class_id == 8;
             if (b->caster_id == me) {
                 if (bard && sp && server_ext().own_begin_cast_line(*this, *sp)) {
-                    spell_message(12205, {spell_name(*spell_table_, b->spell_id)});
+                    spell_message(12205, {spell_name(strings_, *spell_table_, b->spell_id)});
                 } else if (bard) {
                     if (sp && !sp->cast_by_me.empty()) chat(ChatEvent::Kind::Spell, sp->cast_by_me);
                 } else {
-                    spell_message(12205, {spell_name(*spell_table_, b->spell_id)}); // You begin casting %1.
+                    spell_message(12205, {spell_name(strings_, *spell_table_, b->spell_id)}); // You begin casting %1.
                 }
                 if (spells_.casting.eta_ms == 0 && !spells_.casting.casting() && b->cast_time > 0) {
                     spells_.casting.spell = b->spell_id;

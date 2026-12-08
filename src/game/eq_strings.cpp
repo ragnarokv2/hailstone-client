@@ -1,10 +1,12 @@
 #include "game/eq_strings.h"
 
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
 #include <string_view>
 
 #include "core/game_dir.h"
+#include "core/server_string_ids.h"
 
 namespace hailstone::game {
 
@@ -28,6 +30,7 @@ std::uint64_t db_key(std::uint32_t id, std::uint32_t type) { return (static_cast
 } // namespace
 
 void EqStrings::load(const GameDir& game) {
+    db_.clear(); // A sparse overlay must not leave names behind when removed or when the server changes.
     if (auto data = game.read("eqstr_us.txt")) {
         for_each_line(*data, [&](std::string_view line) {
             std::size_t space = line.find(' ');
@@ -49,6 +52,36 @@ void EqStrings::load(const GameDir& game) {
             db_[db_key(id, type)] = std::string(line.substr(b + 1, c == std::string_view::npos ? std::string_view::npos : c - b - 1));
         });
     }
+
+    // Extension past RoF2: sparse display text in the selected server's assets, not replacement game tables.
+    const auto decimal = [](std::string_view s, std::uint32_t& n) {
+        if (s.empty()) return false;
+        const auto result = std::from_chars(s.data(), s.data() + s.size(), n);
+        return result.ec == std::errc{} && result.ptr == s.data() + s.size();
+    };
+    const auto load_extra = [&](std::string_view file, bool names_only) {
+        if (!game.from_overlay(file)) return;
+        const auto path = game.find(file);
+        if (!path) return;
+        if (auto data = read_file(*path, 256u << 10)) {
+            for_each_line(*data, [&](std::string_view row) {
+                const auto split = row.find('^');
+                std::uint32_t id = 0, type = core::kSpellNameOverlayType;
+                if (split == std::string_view::npos || !decimal(row.substr(0, split), id) || id == 0) return;
+                row.remove_prefix(split + 1);
+                if (!names_only) {
+                    const auto separator = row.find('^');
+                    if (separator == std::string_view::npos || !decimal(row.substr(0, separator), type) ||
+                        type == core::kSpellNameOverlayType) return;
+                    row.remove_prefix(separator + 1);
+                }
+                row = row.substr(0, row.find('^'));
+                if (!row.empty()) db_[db_key(id, type)] = std::string(row);
+            });
+        }
+    };
+    load_extra("dbstr_extra.txt", false);
+    load_extra("spell_names.txt", true);
 }
 
 std::string EqStrings::db_string(std::uint32_t id, std::uint32_t type) const {

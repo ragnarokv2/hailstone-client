@@ -18,6 +18,7 @@
 #include "game/spells.h"
 #include "game/world_state.h"
 #include "net/game_connection.h"
+#include "game/spell_display_name.h"
 #include "ui/lua/paint_tracking.h"
 
 // Each case names the original's switch case (the label function's byte-table index, or the gauge type) and what
@@ -109,8 +110,7 @@ bool am_leader(const net::GameConnection& c) { return in_group(c) && c.group().i
 
 std::string spell_name(const net::GameConnection& c, std::uint32_t id) {
     if (id == game::kNoSpell || id == 0) return {};
-    const auto* s = c.spell_table().get(id);
-    return s ? s->name : std::string();
+    return game::spell_display_name(c.strings(), c.spell_table(), id);
 }
 
 // A buff slot's spell (CharacterZoneClient_GetEffect(slot) +8).

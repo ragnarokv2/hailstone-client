@@ -137,6 +137,8 @@ void TextureOverrides::set_folder(const std::filesystem::path& folder) {
             keep(stem, it->path());
         }
         if (!files.empty()) log::info("texture overrides: {} names in {}", files.size(), folder.string());
+        if (!index->item_models.empty())
+            log::info("item model overrides: {} GLBs in {}", index->item_models.size(), path_utf8(item_folder));
     }
     std::lock_guard lock(mutex_);
     index->generation = ++generations_;

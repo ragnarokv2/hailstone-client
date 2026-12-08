@@ -21,6 +21,7 @@
 #include "net/ability_packets.h"
 #include "net/door_packets.h"
 #include "net/game_connection.h"
+#include "core/server_string_ids.h"
 #include "net/packet_io.h"
 #include "net/task_packets.h"
 #include "net/training_packets.h"
@@ -527,8 +528,12 @@ std::string GameConnection::aa_name(const game::AltAbility& a) const {
 
 std::string GameConnection::aa_display_name(const game::AltAbility& a) const {
     std::string name = aa_name(a);
-    if (name.empty() && a.activated() && spell_table_)
-        if (const game::SpellData* s = spell_table_->get(static_cast<std::uint32_t>(a.spell))) name = s->name;
+    if (name.empty() && a.activated() && spell_table_) {
+        const auto id = static_cast<std::uint32_t>(a.spell);
+        name = strings_.db_string(id, core::kSpellNameOverlayType);
+        if (name.empty())
+            if (const auto* spell = spell_table_->get(id)) name = spell->name;
+    }
     if (name.empty()) name = std::format("Ability {}", a.group);
     return name;
 }

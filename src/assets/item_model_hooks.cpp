@@ -8,6 +8,7 @@
 #include "core/game_dir.h"
 #include "core/hook_list.h"
 #include "core/log.h"
+#include "core/path_utf8.h"
 
 namespace hailstone::assets {
 
@@ -33,7 +34,10 @@ std::optional<ExtraItemModel> find_extra_item_model(std::uint32_t number) {
         std::string why = "cannot read item GLB";
         if (auto data = read_file(*path, kMaxItemGlbBytes)) {
             if (auto glb = read_glb(*data, &why); glb && !glb->mesh.indices.empty()) {
-                if (glb->source_hash == 0) return ExtraItemModel{std::move(glb->mesh)};
+                if (glb->source_hash == 0) {
+                    log::info("IT{}: using pack model {}", number, path_utf8(*path));
+                    return ExtraItemModel{std::move(glb->mesh)};
+                }
                 why = "zone model source hash is not an item override";
             }
         }

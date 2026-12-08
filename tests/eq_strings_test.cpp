@@ -1,9 +1,13 @@
 #include <doctest/doctest.h>
 
+#include <fstream>
 #include <string>
 #include <vector>
 
+#include "core/game_dir.h"
 #include "game/eq_strings.h"
+#include "game/spell_display_name.h"
+#include "scratch_dir.h"
 #include "game_files.h"
 
 TEST_CASE("eqstr templates fill %n, %Tn and %Bn(type)" * doctest::skip(!hailstone::test::game_dir())) {
@@ -26,4 +30,30 @@ TEST_CASE("eqstr templates fill %n, %Tn and %Bn(type)" * doctest::skip(!hailston
         CHECK(said ==
               "Rabley Trumend says 'Hi there Nmscshoptest, just browsing?  Have you seen the Iron Ration I just got in?'");
     CHECK(s.format(999999999, args) == "[999999999] 1597 0 1215");
+}
+
+TEST_CASE("sparse server names preserve stock database strings and cannot create spell definitions") {
+    using namespace hailstone;
+    test::ScratchDir base("dbstr_base"), server("dbstr_server");
+    std::ofstream(base.path() / "dbstr_us.txt") << "205^1^Stock ability^\n60001^1^Old title^\n";
+    std::ofstream(base.path() / "spell_names.txt") << "60001^Not a server label\n";
+    std::ofstream(server.path() / "dbstr_extra.txt") << "60001^1^Server ability^\n60001^4^Server description^\n";
+    std::ofstream(server.path() / "spell_names.txt") << "60001^Server spell\n";
+    GameDir files(base.path());
+    game::EqStrings strings;
+    game::SpellTable spells;
+    strings.load(files);
+    CHECK(game::spell_display_name(strings, spells, 60001).empty());
+    files.set_overlay(server.path());
+    strings.load(files);
+    CHECK(strings.db_string(205, 1) == "Stock ability");
+    CHECK(strings.db_string(60001, 1) == "Server ability");
+    CHECK(strings.db_string(60001, 4) == "Server description");
+    CHECK(game::spell_display_name(strings, spells, 60001) == "Server spell");
+    CHECK(spells.get(60001) == nullptr);
+    files.set_overlay(std::nullopt);
+    strings.load(files);
+    CHECK(strings.db_string(60001, 1) == "Old title");
+    CHECK(strings.db_string(60001, 4).empty());
+    CHECK(game::spell_display_name(strings, spells, 60001).empty());
 }
