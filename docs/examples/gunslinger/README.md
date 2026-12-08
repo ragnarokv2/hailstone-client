@@ -21,10 +21,12 @@ the Hailstone root `hailstone.ini` and, if the character has an override, its ow
 ```text
 gunslinger/
   models/items/it90001.glb, it90002.glb, it90010.glb
+  models/items/held_pitch.txt        # grip correction for the mapped pistols only
   item-materials/gs_pack_*.png       # base colors and roughness maps
   unmapped/sawed_off.glb
   m2/gs_pack_*.hfx, *.png, *.wav     # authored particles and synthesized sounds; no MPQ required
-  m2/eqspell_overrides.txt, spell_visuals.txt   # only when spell IDs were supplied
+  m2/eqspell_overrides.txt, spell_visuals.txt   # when spells or ordinary shots were bound
+  m2/ranged_launch.txt               # only with --ordinary-shot
   ui/icons/*.png                     # copy to <plugin>/ui/<pack>/icons/
 ```
 
@@ -34,12 +36,15 @@ item renumbering does not require rebuilding the pack. The sawed-off is unassign
 the ammo slot is not drawn, but a server projectile naming `IT90010` uses the pack bullet in flight. A server
 still sending a stock arrow's model will still show that arrow. Pistol type 5 is stock archery in the range slot.
 The hand draws the model in its wear state: a server-supplied stock bow number will not be remapped to a pistol
-for unrelated characters. For another mapping, pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`.
+for unrelated characters. The generated 90-degree hand pitch turns the pistol from the stock bow orientation;
+`--held-pitch DEGREES` changes it for the mapped pistols without changing ground models or the bullet.
+For another mapping, pass `--sawed-off IT_NUMBER` or `--bullet IT_NUMBER`.
 No ID is embedded in the generator.
 
-When the provider confirms spell IDs, build into a new folder adding
-`--ranged-spell ID --fan-spell ID --dead-eye-spell ID --loaded-spell ID --ricochet-spell ID`.
-Unspecified IDs have no binding. Use `--hand right` only if the provider uses the right hand instead of
+For the confirmed effects, add these options to the generator command:
+`--fan-spell 60001 --dead-eye-spell 60002 --loaded-spell 60003 --ricochet-spell 60004 --ordinary-shot`.
+The ordinary shot has no server spell. `--ordinary-shot` binds launch effects to the selected pistol and
+ammo models; do not combine it with `--ranged-spell`. Other unspecified IDs have no binding. Use `--hand right` only if the provider uses the right hand instead of
 the stock range item's left hand. If merging into an existing pack, merge spell INI blocks and check that spell
 and look IDs do not collide. Do not rebuild into a pack with old bindings unless you remove or merge those old
 files separately.
@@ -79,10 +84,11 @@ Keep these database IDs in provider configuration. They are not lookup keys for 
    spell labels are `60001^Fan the Hammer`, `60002^Dead Eye`, `60003^Loaded to the Gills` and `60004^Ricochet`,
    one per line. These are display labels only: the world still supplies gameplay definitions and must report
    any ordinary-shot presentation cue or Ricochet's second projectile separately.
-6. Publish confirmed ranged/ability cues at the existing spell stages. A plain ranged shot needs its own
-   configured spell presentation cue; a stock animation alone does not play the custom WAV. Fan the Hammer's
-   flash and sound repeat after 150 ms; server projectile events still control actual flight and hits. Dead Eye
-   plays the aim glow/cock at precast and fires at landing. Loaded to the Gills plays the reload click and
+6. Publish confirmed ability cues at the existing spell stages. An ordinary shot matches the local range
+   item's IDFile and the actual ammo missile model at the server-confirmed launch. There is no synthetic spell or
+   new server packet, and remote shots are not guessed from their worn models. Fan the Hammer's
+   flash and sound repeat after 150 ms; server projectile events still control actual flight and hits. Dead Eye plays its aim glow and cock, then
+   the muzzle flash and shot 160 ms later; its instant cast does not need a separate precast packet. Loaded to the Gills plays the reload click and
    has a lasting state look. Ricochet uses the server's confirmed second projectile with its actual source/target;
    the client won't invent the second leg. Require shot and impact cues at the right stages; don't bind an
    attack twice through two representations of the same shot.
@@ -95,6 +101,8 @@ Keep these database IDs in provider configuration. They are not lookup keys for 
 ## Checking the pack
 
 Check a pistol in hand, as a ground object and in the item preview; check the rule off and on in both UI packs.
-For an isolated presentation check, select the generated pack and use the existing model viewer's
+To inspect the models without a login, use `--preview-item IT90001`, `--preview-item IT90002`, or
+`--preview-item IT90010` for their turnarounds and `--preview-missile IT90010` for the bullet in flight.
+For an isolated spell presentation check, use the model viewer's
 `--spell-id` and `--spell-stage` options (see [M2 model viewer](../../m2-models.md)). Test real server cues
 before distributing the pack: see [known gaps](../../unknowns.md#extended-ranged-presentation).

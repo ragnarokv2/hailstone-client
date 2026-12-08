@@ -2555,10 +2555,15 @@ It does not change the equipment or projectile ID sent by the server or replace 
 texture pack is set again. With no such files the old item path applies.
 
 Use the glTF frame above and put the grip at the origin; it uses the existing item attachment points and winding,
-not a new weapon skeleton. The client reads external base-color images and its matching pack material maps where
+not a new weapon skeleton. To adjust a pack model only while it is held, set `<IT number> <pitch degrees>`
+in `models/items/held_pitch.txt`; positive pitch turns its +X toward ?Z around the grip's +Y. Only mapped
+pack models in a weapon hand use this setting; the standalone mesh, shields and stock gear are untouched.
+The client reads external base-color images and its matching pack material maps where
 supported by the renderer; it does not promise full glTF metallic/roughness shading on held gear. Reserve the
 IT numbers with the server and select its pack only for that server to avoid replacing an unrelated item with the
-same ID. See the [worked pack example](examples/gunslinger/README.md).
+same ID. See the [worked pack example](examples/gunslinger/README.md). The offline viewer's `--preview-item IT<number>`
+shows a three-angle item turnaround, and `--preview-missile IT<number>` draws an ammo projectile after advancing the
+normal missile simulation. Neither connects to a world.
 
 ### Generated trees
 

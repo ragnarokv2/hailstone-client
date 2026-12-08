@@ -63,6 +63,7 @@ public:
     // The extensions' sounds playing at a place this frame (the missile looks' loops, SpellParticles::flying_sounds):
     // each loops there; one no longer given fades out.
     void set_placed_loops(const std::vector<game::PlacedStageSound>& sounds);
+    void ranged_launch(const game::Spawn& source, std::uint32_t effect);
     void reset(); // zone change
 
 private:

@@ -3704,10 +3704,17 @@ TEST_CASE("a loose authored spell recipe loads through a named spell kit without
     const auto m2 = scratch.path() / "m2";
     std::filesystem::create_directories(m2);
     std::ofstream(m2 / "eqspell_overrides.txt") << "[spell 90001]\nspell_visual = 1000000001\n";
-    std::ofstream(m2 / "spell_visuals.txt") << "[spell_visual 1000000001]\ncast_leftweapon_m2model = pulse.hfx\n";
+    std::ofstream(m2 / "spell_visuals.txt") << "[spell_visual 1000000001]\ncast_leftweapon_m2model = pulse.hfx\ncast_sound = pulse.wav\n";
     std::ofstream(m2 / "pulse.hfx") << "add pulse.png 0 .3 0 0 0 0 0 0 2 1 0 1 1 1 1\n";
+    std::ofstream(m2 / "pulse.wav", std::ios::binary) << "RIFF"; // this hook supplies bytes, not decoded audio
     texture_overrides().set_folder(scratch.path());
     bool replaces = false;
+    std::vector<StageSound> sounds;
+    REQUIRE(m2_spell_sound({90001, 0, EffectStage::Impact}, sounds, replaces));
+    REQUIRE(sounds.size() == 1);
+    CHECK(sounds.front().on_caster);
+    REQUIRE(sounds.front().data);
+    CHECK(sounds.front().data->size() == 4);
     std::vector<StageEffect> runs;
     CHECK_FALSE(m2_spell_effect({90002, 0, EffectStage::Impact}, runs, replaces));
     REQUIRE(m2_spell_effect({90001, 0, EffectStage::Impact}, runs, replaces));

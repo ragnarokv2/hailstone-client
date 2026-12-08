@@ -63,6 +63,7 @@ public:
     void missile_effect(const net::GameConnection& conn, const game::Missile& missile, int stage,
                         const render::ActorRenderer* actors);
     void end_missile(std::uint32_t serial);
+    void ranged_launch(const net::GameConnection& conn, std::uint32_t source, std::uint32_t effect);
     // Hailstone's spell bolts and comets (app::SpellBolts, after its update): each new one in flight is offered to the
     // extensions as its spell's missile stage, whose effects then fly on it until it lands. Returns the projectiles
     // whose own drawing they take the place of (SpellBolts::hide). A projectile following a server missile is the

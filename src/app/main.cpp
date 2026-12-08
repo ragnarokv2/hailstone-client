@@ -344,6 +344,8 @@ void usage() {
         "  --no-zone-fog      viewer: no fog bank past the zone's edge (--lighting modern; display.zone_fog)\n"
         "  --tree-detail PCT  viewer: replacement models' levels of detail reach PCT %% as far (display.tree_detail)\n"
         "  --view-distance X  with --lighting modern: draw X times further than the original, into haze (2.5)\n"
+        "  --preview-item IT<n>     offline viewer: item model from three angles\n"
+        "  --preview-missile IT<n>  offline viewer: one simulated ammo projectile using the live object renderer\n"
         "  --model A,B,...    model viewer: classic character models by code (HUM) or race (r:RACE[:GENDER]);\n"
         "                     --anim CODE (default P01), --anim-time T, --size S, --heading H (0..512),\n"
         "                     --upper-anim CODE (played by the upper body's bone group over --anim),\n"
@@ -767,6 +769,10 @@ Options parse_args(int argc, char** argv) {
             } else if (arg("--character")) {
                 need(1);
                 o.character = argv[++i];
+            } else if (arg("--preview-item") || arg("--preview-missile")) {
+                o.model.projectile = arg("--preview-missile");
+                need(1);
+                o.model.preview_item = argv[++i];
             } else if (arg("--model")) {
                 need(1);
                 std::string list = argv[++i];
@@ -830,7 +836,7 @@ Options parse_args(int argc, char** argv) {
         o.character = o.login_launch.character;
     }
     hailstone::app::resolve_login_launch(o.login_launch, o.user, o.password, o.account,
-                                       !o.zone.empty() || o.ui_demo.has_value() || !o.model.codes.empty());
+                                       !o.zone.empty() || o.ui_demo.has_value() || (!o.model.codes.empty() || !o.model.preview_item.empty()));
     return o;
 }
 
@@ -877,7 +883,7 @@ int main(int argc, char** argv) {
         }
         // The log goes to logs/hailstone.log too (the viewers' to logs/viewer.log, so a run of one never pushes the
         // client's last logs out).
-        const bool viewer = !opts.zone.empty() || opts.ui_demo || !opts.model.codes.empty();
+        const bool viewer = !opts.zone.empty() || opts.ui_demo || (!opts.model.codes.empty() || !opts.model.preview_item.empty());
         const std::filesystem::path log_path = viewer ? platform::logs_dir() / "viewer.log" : platform::log_file();
         if (!log::open_file(log_path)) log::warn("could not create {}", log_path.string());
         log_written = log::file_path();
@@ -924,7 +930,7 @@ int main(int argc, char** argv) {
             // The built-in extensions' settings (core/extensions.h), hailstone.ini's, before the viewer loads.
             extensions::configure(config);
         }
-        if (!opts.model.codes.empty()) {
+        if (!opts.model.codes.empty() || !opts.model.preview_item.empty()) {
             auto m = opts.model;
             m.game_dir = opts.game_dir;
             m.classic_dir = opts.classic_dir;

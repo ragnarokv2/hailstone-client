@@ -713,6 +713,15 @@ modern lighting, and `streak` lies along the kit's forward axis with a positive 
 RGBA channels are 0?1. Textures are loose PNG basenames in the same folder. Recipes are limited to 16 KiB,
 64 rows, and 5 seconds each for delay and lifetime. A missing or malformed recipe is ignored.
 
+### Confirmed ammo launches
+
+Extension past RoF2: an optional `m2/ranged_launch.txt` in the selected pack lists one
+`weapon-IT projectile-IT effect-ID` tuple per row, in decimal without the `IT` prefix. A `#` starts a comment.
+The effect ID is a pack-only `[effect]` number (1,000,000,000 or above). Put its flash on a cast weapon point
+and its WAV in the cast kit of its landing look. The client plays these once at the visible launch of a
+server-reported ammo missile (type 27) when the local range slot's IDFile and that missile both match.
+No rule, no cue; the stock protocol, animation, and projectile flight are unchanged.
+
 ### Where the models stand
 
 Each model stands at its point, turned with the spawn's heading (not with the point's bone), the stage's offset,

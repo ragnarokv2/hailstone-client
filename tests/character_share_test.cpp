@@ -596,12 +596,24 @@ TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
     write("it1000000124.glb", {std::byte{0}});
     write("it1000000125.glb", write_glb(triangle, 123));
     write("it0123.glb", write_glb(triangle));
+    std::ofstream(dir / "held_pitch.txt") << "90010 90\n63 90\n1000000123 -181\n";
+    std::filesystem::create_directories(scratch.path() / "m2");
+    std::ofstream(scratch.path() / "m2/ranged_launch.txt") << "90001 90010 1000000009 # local shot\n"
+                                                            "90002 90010 12\n"
+                                                            "90003 90010 1000000009 extra\n";
     texture_overrides().set_folder({});
     CharacterLibrary lib;
     CHECK_FALSE(lib.item_mesh(1000000123u));
     texture_overrides().set_folder(scratch.path());
     CHECK(lib.has_item(1000000123u));
     CHECK(lib.has_item(90010u));
+    CHECK(texture_overrides().held_item_pitch(90010u) == 90);
+    CHECK(texture_overrides().held_item_pitch(63u) == 0);
+    CHECK(texture_overrides().held_item_pitch(1000000123u) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90001, 90010) == 1000000009u);
+    CHECK(texture_overrides().ranged_launch_effect(90001, 63) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90002, 90010) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90003, 90010) == 0);
     CHECK(lib.item_mesh(90010u));
     const auto item = lib.item_mesh(1000000123u);
     REQUIRE(item);
@@ -612,4 +624,6 @@ TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
     CHECK_FALSE(texture_overrides().find_item_model(123));
     texture_overrides().set_folder({});
     CHECK_FALSE(lib.item_mesh(1000000123u));
+    CHECK(texture_overrides().ranged_launch_effect(90001, 90010) == 0);
+    CHECK(texture_overrides().held_item_pitch(90010u) == 0);
 }

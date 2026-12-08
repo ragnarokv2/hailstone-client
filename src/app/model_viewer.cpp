@@ -2,6 +2,7 @@
 
 #include "app/actor_emitters.h"
 #include "app/actor_glows.h"
+#include "app/world_objects.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -24,6 +25,8 @@
 #include "game/coords.h"
 #include "game/effect_hooks.h"
 #include "game/light_list.h"
+#include "game/item_preview.h"
+#include "game/missiles.h"
 #include "game/particles.h"
 #include "game/race_models.h"
 #include "game/scene_light.h"
@@ -167,7 +170,7 @@ int run_model_viewer(const ModelViewerOptions& opts) {
         entries.push_back(std::move(e));
         models.push_back(std::move(m));
     }
-    if (models.empty()) throw std::runtime_error("no model to show");
+    if (models.empty() && opts.preview_item.empty()) throw std::runtime_error("no model to show");
     // SetHeights in zone (0xddfba4 clear) for the model scale and the EQG root drop.
     auto text = [&](std::string_view file) {
         auto bytes = game.read(file);
@@ -196,6 +199,66 @@ int run_model_viewer(const ModelViewerOptions& opts) {
 
     // Lay the models out in a row along +Y, facing +X by default.
     glm::vec3 origin = opts.at.value_or(glm::vec3(0.0f));
+    std::unique_ptr<WorldObjects> projectile;
+    glm::vec3 preview_focus = origin;
+    float preview_extent = 1.0f;
+    if (!opts.preview_item.empty()) {
+        const auto number = game::item_model_number(opts.preview_item);
+        const auto item = number ? library->item_mesh(number) : std::nullopt;
+        if (!item || item->mesh.vertices.empty()) throw std::runtime_error("preview IT model is missing");
+        glm::vec3 lo(item->mesh.vertices.front().position), hi = lo;
+        for (const auto& v : item->mesh.vertices) {
+            lo = glm::min(lo, v.position);
+            hi = glm::max(hi, v.position);
+        }
+        const glm::vec3 center = (lo + hi) * 0.5f;
+        preview_extent = std::max(0.14f, glm::length(hi - lo));
+        projectile = std::make_unique<WorldObjects>(vk, game, shader_dir);
+        projectile->set_zone(zone ? &*zone : nullptr, library);
+        game::MissilePacket packet;
+        packet.source_id = 1;
+        packet.item_type = 27;
+        packet.range = 7;
+        packet.position = origin;
+        packet.model = "IT" + std::to_string(number);
+        if (opts.projectile) {
+            packet.velocity = {0.12f, 0.0f, 0.01f};
+            packet.speed = 0.12f;
+            game::MissileList flight;
+            flight.add(game::make_missile(packet, 0, 0));
+            game::MissileWorld world;
+            world.spawn = [](std::uint32_t id) -> std::optional<game::MissileSpawn> {
+                if (id == 1) return game::MissileSpawn{.id = id};
+                return std::nullopt;
+            };
+            flight.update(0, world);
+            flight.update(33, world);
+            if (flight.missiles().empty() || !flight.missiles().front().has_actor)
+                throw std::runtime_error("preview missile did not launch");
+            preview_focus = flight.missiles().front().actor_position + center;
+            projectile->set_missiles(flight.missiles());
+            log::info("offline projectile {} in flight", packet.model);
+        } else {
+            // Three angles of the same item at unit scale. Use the shared object renderer with no missile physics.
+            std::vector<game::Missile> poses;
+            for (int i = 0; i < 3; ++i) {
+                game::Missile pose;
+                pose.packet = packet;
+                pose.serial = static_cast<std::uint32_t>(i + 1);
+                pose.has_actor = true;
+                const float heading = 32.0f + static_cast<float>(i) * (512.0f / 3.0f);
+                pose.heading = heading;
+                const float yaw = heading * (glm::two_pi<float>() / 512.0f);
+                const glm::vec3 rotated = glm::vec3(std::cos(yaw)*center.x - std::sin(yaw)*center.y,
+                                                    std::sin(yaw)*center.x + std::cos(yaw)*center.y, center.z);
+                pose.actor_position = origin + glm::vec3(0, static_cast<float>(i-1)*preview_extent*1.25f, 0)
+                                      - rotated;
+                poses.push_back(std::move(pose));
+            }
+            projectile->set_missiles(poses);
+            log::info("offline item {} turnaround", packet.model);
+        }
+    }
     std::vector<render::ActorDraw> draws;
     float y = 0.0f, top = 0.0f, scale = 1.0f;
     for (std::size_t i = 0; i < models.size(); ++i) {
@@ -251,17 +314,22 @@ int run_model_viewer(const ModelViewerOptions& opts) {
         y += width * 0.5f + 4.0f * scale;
         top = std::max(top, m.bounds_max.z * scale + a.position.z - origin.z);
     }
-    float row = draws.back().position.y - origin.y;
+    float row = draws.empty() ? 0.0f : draws.back().position.y - origin.y;
 
     render::FlyCamera camera;
     // Fit the row (horizontal half-angle about 54 degrees at 16:9) and the height.
     float distance = std::max(row * 0.42f + 6.0f * scale, top * 2.2f);
-    camera.position = opts.camera_pos.value_or(origin + glm::vec3(distance, row * 0.5f, top * 0.25f));
-    camera.yaw = glm::radians(opts.yaw_deg.value_or(180.0f));
-    camera.pitch = glm::radians(opts.pitch_deg.value_or(-5.0f));
-    camera.near_plane = 0.5f;
+    const bool only_projectile = draws.empty() && projectile;
+    const auto preview_camera = opts.projectile ? glm::vec3(0.9f, -1.85f, 0.42f)*preview_extent
+                                                 : glm::vec3(3.2f, 0, 0.58f)*preview_extent;
+    const auto default_camera = only_projectile ? preview_focus + preview_camera
+                                                : origin + glm::vec3(distance, row * 0.5f, top * 0.25f);
+    camera.position = opts.camera_pos.value_or(default_camera);
+    camera.yaw = glm::radians(opts.yaw_deg.value_or(only_projectile && opts.projectile ? 116.0f : 180.0f));
+    camera.pitch = glm::radians(opts.pitch_deg.value_or(only_projectile ? -11.0f : -5.0f));
+    camera.near_plane = only_projectile ? 0.02f : 0.5f;
     // --orbit: round the first model's middle, at the distance and height the camera starts at.
-    const glm::vec3 orbit_centre = draws.front().position + glm::vec3(0.0f, 0.0f, top * 0.25f);
+    const glm::vec3 orbit_centre = (draws.empty() ? preview_focus : draws.front().position) + glm::vec3(0.0f, 0.0f, top * 0.25f);
     const glm::vec2 orbit_arm = glm::vec2(camera.position - orbit_centre);
     const float orbit_radius = glm::length(orbit_arm);
     const float orbit_start = std::atan2(orbit_arm.y, orbit_arm.x);
@@ -520,6 +588,7 @@ int run_model_viewer(const ModelViewerOptions& opts) {
             render::set_haze(lighting, camera.position, std::min(view.fog_end, view.far_plane), view.fog_color);
             actors.set_lighting(lighting);
             if (zone_renderer) zone_renderer->set_lighting(lighting);
+            if (projectile) projectile->set_lighting(lighting);
             actors.prepare(*f, draws);
             if (shadows)
                 for (std::uint32_t c = 0; c < render::kShadowCascades; ++c) {
@@ -531,12 +600,14 @@ int run_model_viewer(const ModelViewerOptions& opts) {
         }
         // The plain camera first: begin_scene hands it to the scene's shaders for their own motion; the draws go
         // through the temporal upscaler's jitter (none without it).
+        if (projectile) projectile->prepare(*f);
         const glm::mat4 plain_proj = camera.projection(width, height, view.far_plane);
         vk.set_temporal_view(camera.view(), plain_proj);
         vk.begin_scene(*f, glm::vec4(view.fog_color, 1.0f));
         if (opts.modern) vk.set_ao_view(camera.ao_view(width, height, view.far_plane));
         glm::mat4 vp = render::jittered(plain_proj, vk.projection_jitter()) * camera.view();
         if (zone_renderer) zone_renderer->draw(*f, vp, camera.position, view, t);
+        if (projectile) projectile->draw(*f, vp, camera.position, view);
         if (opts.modern)
             actors.draw_prepared(*f, vp, camera.position, view);
         else

@@ -18,6 +18,8 @@
 #include "assets/character.h"
 #include "assets/eqg.h"
 #include "assets/eqg_character.h"
+#include "assets/gltf_mesh.h"
+#include "assets/texture_overrides.h"
 #include "assets/pfs.h"
 #include "assets/spell_effects.h"
 #include "core/game_dir.h"
@@ -945,6 +947,42 @@ TEST_CASE("a skeleton without a mesh loads and dresses its held item, but shows 
         CHECK(static_cast<std::size_t>(std::count_if(both->vertices.begin(), both->vertices.end(), [hand](const auto& v) {
                   return v.bones[0] == hand;
               })) == item_vertices);
+
+    // A selected pack rotates its own held mesh around the grip without changing the standalone mesh.
+    const auto prior_pack = texture_overrides().folder();
+    struct RestorePack {
+        std::filesystem::path path;
+        ~RestorePack() { texture_overrides().set_folder(path); }
+    } restore{prior_pack};
+    test::ScratchDir pack("held_pitch");
+    const auto model_dir = pack.path() / "models" / "items";
+    std::filesystem::create_directories(model_dir);
+    Mesh glb;
+    glb.vertices.resize(3);
+    glb.vertices[1].position = {1, 0, 0}; // forward in grip space
+    glb.vertices[2].position = {0, 0, 1};
+    glb.indices = {0, 1, 2};
+    glb.materials.resize(1);
+    glb.parts.push_back({0, 3, 0});
+    const auto bytes = write_glb(glb);
+    {
+        std::ofstream out(model_dir / "it90001.glb", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        REQUIRE(out.good());
+    }
+    std::ofstream(model_dir / "held_pitch.txt") << "90001 90\n";
+    texture_overrides().set_folder(pack.path());
+    const auto raw = library.item_mesh(90001);
+    REQUIRE(raw);
+    REQUIRE(raw->mesh.vertices.size() == 3);
+    CHECK(raw->mesh.vertices[1].position == glm::vec3(1, 0, 0));
+    game::Appearance pistol;
+    pistol.material[kHeldSlots.front()] = 90001;
+    const auto dressed = library.dress(*model, pistol);
+    REQUIRE(dressed);
+    REQUIRE(dressed->vertices.size() == 3);
+    CHECK(dressed->vertices[1].bones[0] == kRightHandBone);
+    CHECK(glm::length(dressed->vertices[1].position - glm::vec3(0, 0, -1)) < 0.0001f);
 }
 
 TEST_CASE("a 0x2C body draws, unless every texel of its masked materials is transparent: then it stays body-less") {

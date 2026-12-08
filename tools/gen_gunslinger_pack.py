@@ -238,7 +238,21 @@ def sound(path, name):
         wav.writeframes(output)
 
 
-def effects(folder, ids, hand):
+def aimed_shot(folder):
+    """The instant ability has no separate precast: the cock leads the shot by 160 ms."""
+    with wave.open(str(folder/"gs_pack_hammer_cock.wav"), "rb") as cock:
+        rate = cock.getframerate()
+        lead = cock.readframes(cock.getnframes())
+    lead = lead.ljust(round(rate*.16)*2, b"\x00")
+    with wave.open(str(folder/"gs_pack_gunshot.wav"), "rb") as shot:
+        assert shot.getframerate() == rate
+        fire = shot.readframes(shot.getnframes())
+    with wave.open(str(folder/"gs_pack_dead_eye.wav"), "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+        wav.writeframes(lead + fire)
+
+
+def effects(folder, ids, hand, ranged_pairs):
     def texture(name, form):
         rgba = bytearray()
         for y in range(32):
@@ -275,7 +289,8 @@ def effects(folder, ids, hand):
 
     write("muzzle", muzzle(0))
     write("burst", muzzle(0)+muzzle(.15))
-    write("aim", [row("add", "flash", 0, .42, (0,0,0), (0,0,0), .9, .35, 0, (.46,.84,1,.85))])
+    write("dead_eye", [row("add", "flash", 0, .16, (0,0,0), (0,0,0), .85, .35, 0, (.46,.84,1,.85))]
+          + muzzle(.16))
     write("tracer", [row("streak", "trail", 0, 1, (-1,0,0), (0,0,0), .17, .17, 2.6, (1,.67,.26,.94))])
     write("impact", [row("add", "flash", 0, .14, (0,0,0), (0,0,0), 1.05, .2, 0, (1,.72,.30,1))]
                     + [row("add", "flash", 0, .22, (0,0,0),
@@ -290,8 +305,7 @@ def effects(folder, ids, hand):
                        impact_sound="bullet_impact", missile_m2model="tracer"),
         "fan": dict(cast_rightweapon_m2model="burst", cast_sound="fan_burst", impact_chest_m2model="impact",
                     impact_sound="bullet_impact", missile_m2model="tracer"),
-        "dead_eye": dict(precast_rightweapon_m2model="aim", precast_sound="hammer_cock",
-                         cast_rightweapon_m2model="muzzle", cast_sound="gunshot", impact_chest_m2model="impact",
+        "dead_eye": dict(cast_rightweapon_m2model="dead_eye", cast_sound="dead_eye", impact_chest_m2model="impact",
                          impact_sound="bullet_impact", missile_m2model="tracer"),
         "loaded": dict(cast_sound="reload_click", state_chest_m2model="loaded"),
         "ricochet": dict(cast_sound="ricochet", impact_chest_m2model="impact",
@@ -311,6 +325,14 @@ def effects(folder, ids, hand):
             if key.endswith("weapon_m2model"):
                 visuals.append(f"{key.removesuffix('_m2model')}_offset = 1.2 0 .3")
         visuals.append("")
+    if ranged_pairs:
+        effect = 1000000009
+        overrides += [f"[effect {effect}]", f"landing_spell_visual = {effect}", ""]
+        visuals += [f"[spell_visual {effect}]", f"cast_{hand}weapon_m2model = gs_pack_muzzle.hfx",
+                    f"cast_{hand}weapon_offset = 1.2 0 .3", "cast_sound = gs_pack_gunshot.wav", ""]
+        (folder/"ranged_launch.txt").write_text(
+            "# equipped weapon IT, confirmed projectile IT, effect\n" +
+            "".join(f"{w} {p} {effect}\n" for w, p in ranged_pairs), encoding="ascii", newline="\n")
     if overrides:
         (folder/"eqspell_overrides.txt").write_text("\n".join(overrides), encoding="ascii", newline="\n")
         (folder/"spell_visuals.txt").write_text("\n".join(visuals), encoding="ascii", newline="\n")
@@ -325,7 +347,13 @@ def main():
     for name in effects_names:
         parser.add_argument("--"+name.replace("_", "-")+"-spell", type=int, metavar="SPELL_ID")
     parser.add_argument("--hand", choices=("left", "right"), default="left", help="attachment used by server wear updates")
+    parser.add_argument("--ordinary-shot", action="store_true",
+                        help="bind a cosmetic cue to server-confirmed ammo launches instead of a shot spell")
+    parser.add_argument("--held-pitch", type=int, default=90, metavar="DEGREES",
+                        help="pistol-only rotation about +Y in the hand frame (default: 90)")
     args = parser.parse_args()
+    if not -180 <= args.held_pitch <= 180:
+        parser.error("held pitch must be between -180 and 180 degrees")
     spell_ids = {n: getattr(args, n+"_spell") for n in effects_names}
     given = [n for n in spell_ids.values() if n is not None]
     if len(set(given)) != len(given) or any(not 1 <= n <= 2147483647 for n in given):
@@ -334,6 +362,11 @@ def main():
     bound = [n for n in numbers if n is not None]
     if len(set(bound)) != len(bound) or any(not 1 <= n <= 2147483647 for n in bound):
         parser.error("model numbers must be distinct positive signed 32-bit integers")
+    ranged_pairs = []
+    if args.ordinary_shot:
+        if args.ranged_spell or args.bullet is None or not any(numbers[:3]):
+            parser.error("--ordinary-shot needs a mapped pistol and bullet, and cannot be used with --ranged-spell")
+        ranged_pairs = [(n, args.bullet) for n in numbers[:3] if n is not None]
     # Never put the resulting assets in a checkout, even when invoked from tools/.
     output = args.output.resolve()
     if any((p / ".git").exists() for p in (output, *output.parents)):
@@ -346,6 +379,10 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
     for name, number in zip(MODELS, numbers):
         model(name).glb(models / f"it{number}.glb" if number is not None else unmapped / f"{name}.glb")
+    if any(numbers[:3]):
+        (models/"held_pitch.txt").write_text("# pistol IT number, grip pitch in degrees\n" +
+            "".join(f"{n} {args.held_pitch}\n" for n in numbers[:3] if n is not None),
+            encoding="ascii", newline="\n")
     for name, (rgb, _, roughness) in PALETTE.items():
         png(materials / f"gs_pack_{name}.png", 2, 2, bytes(rgb)*4)
         png(materials / f"gs_pack_{name}.r.png", 2, 2, bytes([round(255*roughness)])*12)
@@ -353,7 +390,8 @@ def main():
         icon(icons / f"gs_pack_{name}.png", name)
     for name in ("gunshot", "hammer_cock", "reload_click", "ricochet", "bullet_impact"):
         sound(sounds / f"gs_pack_{name}.wav", name)
-    effects(sounds, spell_ids, args.hand)
+    aimed_shot(sounds)
+    effects(sounds, spell_ids, args.hand, ranged_pairs)
 
 
 if __name__ == "__main__":

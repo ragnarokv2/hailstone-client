@@ -25,6 +25,8 @@ struct ModelViewerOptions {
     render::SceneOptions scene;
     bool modern = false; // --lighting modern: the models and zone in daylight at `hour` (render/scene_lighting.h)
     float hour = 12.0f;
+    std::string preview_item;      // --preview-item / --preview-missile: offline model rendered by WorldObjects
+    bool projectile = false;       // a single snapshot in flight instead of a three-angle item turnaround
     std::vector<std::string> codes; // model codes, e.g. HUM, ELF; or race ids as "r:<race>[:<gender>]"
     bool luclin = false;            // --luclin: the Luclin player models eqclient.ini enables
     std::string look;               // --dress: default appearance "key=value/..." (see --help)

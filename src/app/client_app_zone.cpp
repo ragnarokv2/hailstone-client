@@ -13,11 +13,13 @@
 #include <SDL3/SDL_video.h>
 
 #include "assets/ground_refine.h"
+#include "assets/texture_overrides.h"
 #include "assets/zone_flora.h"
 #include "core/ascii_case.h"
 #include "core/ini_file.h"
 #include "core/server_profile.h"
 #include "mq/lua_mq.h"
+#include "game/item_preview.h"
 #include "game/mechanics/abilities.h"
 #include "game/option_commands.h"
 #include "game/particles.h"
@@ -1335,6 +1337,22 @@ void ClientApp::update_missiles() {
         if (spell_particles_) missile_particle_cues_.emplace_back(m.serial);
     };
     mw.spell_hit = [this](const game::Missile& m) { conn_->spell_missile_hit(m); };
+    // Extension past RoF2: the server has confirmed the projectile and its launch delay has elapsed.
+    // The local range slot has an authoritative IDFile; remote players' inventory is not known.
+    mw.launched = [this, &world](const game::Missile& m) {
+        constexpr std::uint8_t kAmmoItemType = 27;
+        if (m.packet.source_id != world.player_id || m.packet.item_type != kAmmoItemType) return;
+        const auto* range = conn_->inventory().at(net::ItemSlot::possessions(net::kSlotRange));
+        if (!range) return;
+        const auto weapon = game::item_model_number(range->id_file);
+        const auto projectile = game::item_model_number(m.packet.model);
+        const auto effect = assets::texture_overrides().ranged_launch_effect(weapon, projectile);
+        if (!effect) return;
+        if (spell_particles_ && spell_effects_) spell_particles_->ranged_launch(*conn_, m.packet.source_id, effect);
+        if (sound_events_)
+            if (auto it = world.spawns.find(m.packet.source_id); it != world.spawns.end())
+                sound_events_->ranged_launch(it->second, effect);
+    };
     if (spell_particles_)
         spell_particles_->set_missile_pose([this](std::uint32_t serial) -> std::optional<glm::mat4> {
             for (const auto& m : missiles_.missiles())

@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <locale>
+#include <sstream>
 #include <system_error>
 
 #include "core/game_dir.h"
@@ -75,6 +77,48 @@ std::optional<Image> as_stored(Image img, bool wld_bmp_rows, bool bmp) {
 // An override is one texture: a file past this is not one the decoder should be handed whole.
 constexpr std::uint64_t kMaxOverrideSize = 256u << 20;
 
+std::uint64_t ranged_pair(std::uint32_t weapon, std::uint32_t projectile) {
+    return (std::uint64_t{weapon} << 32) | projectile;
+}
+
+void load_ranged_launch_effects(const std::filesystem::path& folder,
+                                std::unordered_map<std::uint64_t, std::uint32_t>& effects) {
+    if (auto bytes = read_file(folder / "m2" / "ranged_launch.txt", 16384)) {
+        std::istringstream lines(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+        for (std::string line; effects.size() < 128 && std::getline(lines, line);) {
+            if (auto hash = line.find('#'); hash != std::string::npos) line.resize(hash);
+            std::istringstream row(line);
+            row.imbue(std::locale::classic());
+            std::uint32_t weapon = 0, projectile = 0, effect = 0;
+            std::string trailing;
+            if (!(row >> weapon >> projectile >> effect) || (row >> trailing) ||
+                weapon == 0 || weapon > 2147483647u || projectile == 0 || projectile > 2147483647u ||
+                effect < 1000000000u || effect > 2147483647u)
+                continue;
+            effects.try_emplace(ranged_pair(weapon, projectile), effect);
+        }
+    }
+}
+
+void load_held_pitches(const std::filesystem::path& item_folder,
+                      const std::unordered_map<std::uint32_t, std::filesystem::path>& models,
+                      std::unordered_map<std::uint32_t, int>& pitches) {
+    if (models.empty()) return;
+    if (auto bytes = read_file(item_folder / "held_pitch.txt", 16384)) {
+        std::istringstream lines(std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
+        for (std::string line; pitches.size() < 128 && std::getline(lines, line);) {
+            if (auto hash = line.find('#'); hash != std::string::npos) line.resize(hash);
+            std::istringstream row(line);
+            row.imbue(std::locale::classic());
+            std::uint32_t model = 0;
+            int pitch = 0;
+            std::string trailing;
+            if ((row >> model >> pitch) && !(row >> trailing) && pitch >= -180 && pitch <= 180 && models.contains(model))
+                pitches.try_emplace(model, pitch);
+        }
+    }
+}
+
 std::optional<Image> read_override(const std::filesystem::path& file, std::string& why) {
     auto bytes = read_file(file, kMaxOverrideSize);
     if (!bytes) {
@@ -92,6 +136,7 @@ void TextureOverrides::set_folder(const std::filesystem::path& folder) {
     std::error_code ec;
     if (!folder.empty() && std::filesystem::is_directory(folder, ec)) {
         auto& files = index->files;
+        load_ranged_launch_effects(folder, index->ranged_launch_effects);
         const auto item_folder = folder / "models" / "items";
         // Of several files for one key the shallowest wins, then the first by path: never the order the folder
         // happens to be listed in, which differs between file systems (NTFS lists gfaydark/ before kbarkd.png, ext4
@@ -136,6 +181,7 @@ void TextureOverrides::set_folder(const std::filesystem::path& folder) {
             if (!sub.empty()) keep(sub + "/" + stem, it->path());
             keep(stem, it->path());
         }
+        load_held_pitches(item_folder, index->item_models, index->held_pitches);
         if (!files.empty()) log::info("texture overrides: {} names in {}", files.size(), folder.string());
         if (!index->item_models.empty())
             log::info("item model overrides: {} GLBs in {}", index->item_models.size(), path_utf8(item_folder));
@@ -166,6 +212,18 @@ std::optional<std::filesystem::path> TextureOverrides::find_item_model(std::uint
     const auto it = current->item_models.find(number);
     if (it == current->item_models.end()) return std::nullopt;
     return it->second;
+}
+
+std::uint32_t TextureOverrides::ranged_launch_effect(std::uint32_t weapon, std::uint32_t projectile) const {
+    const auto current = index();
+    const auto it = current->ranged_launch_effects.find(ranged_pair(weapon, projectile));
+    return it == current->ranged_launch_effects.end() ? 0 : it->second;
+}
+
+int TextureOverrides::held_item_pitch(std::uint32_t number) const {
+    const auto current = index();
+    const auto it = current->held_pitches.find(number);
+    return it == current->held_pitches.end() ? 0 : it->second;
 }
 
 std::uint64_t texture_content_hash(std::span<const std::byte> data) {

@@ -491,3 +491,27 @@ TEST_CASE("large-race spell missiles use the authored role-zero origin without i
     process_missile(m, 1000, world);
     CHECK(m.actor_position == packet.position); // safest fallback for unavailable authored/posed role data
 }
+
+TEST_CASE("missile launch observers run once after the confirmed projectile's launch delay") {
+    MissileList missiles;
+    MissilePacket packet;
+    packet.source_id = 7;
+    packet.item_type = 27;
+    packet.model = "IT90010";
+    packet.velocity.x = 1.0f;
+    missiles.add(make_missile(packet, 100, 40));
+    TestWorld test;
+    test.spawns.push_back({.id = 7});
+    auto world = test.world();
+    unsigned launches = 0;
+    world.launched = [&](const Missile& m) {
+        CHECK(m.has_actor);
+        CHECK(m.packet.model == "IT90010");
+        ++launches;
+    };
+    missiles.update(139, world);
+    CHECK(launches == 0);
+    missiles.update(140, world);
+    missiles.update(141, world);
+    CHECK(launches == 1);
+}

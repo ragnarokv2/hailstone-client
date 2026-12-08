@@ -794,6 +794,12 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         glm::mat4 to_model(1.0f); // item (grip) space -> the vertex space of `bone`
         if (static_cast<std::size_t>(bone) < model.inverse_bind.size())
             to_model = glm::inverse(model.inverse_bind[static_cast<std::size_t>(bone)]);
+        // Extension past RoF2: a pack can correct its mesh's grip frame without turning its ground/preview model.
+        // Bow, shield and other stock models keep their existing attachment transforms.
+        const int pitch = slot == game::kSlotHead || shield ? 0 : texture_overrides().held_item_pitch(number);
+        const glm::mat4 grip = pitch == 0 ? glm::mat4(1.0f)
+            : glm::rotate(glm::mat4(1.0f), glm::radians(static_cast<float>(pitch)), glm::vec3(0, 1, 0));
+        to_model *= grip;
         auto vbase = static_cast<std::uint32_t>(mesh.vertices.size());
         auto mbase = static_cast<std::uint32_t>(mesh.materials.size());
         for (auto v : item->vertices) {
@@ -834,7 +840,7 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         // i.e. the frame of the bone it is held by.
         for (const auto& e : held->emitters)
             if (const ModelPoint* p = find_point(held->points, e.point))
-                mesh.emitters.push_back({bone, point_matrix(*p), e, "IT" + std::to_string(number)});
+                mesh.emitters.push_back({bone, grip * point_matrix(*p), e, "IT" + std::to_string(number)});
         for (auto e : item->emitters) {
             e.bone = bone;
             mesh.emitters.push_back(std::move(e));
@@ -843,7 +849,7 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         // emitters above.
         for (const ItemGlow& g : held->glows)
             mesh.glows.push_back(
-                {bone, glm::translate(glm::mat4(1.0f), g.position) * glm::mat4(g.turn), g.model, g.scale, g.own});
+                {bone, grip * glm::translate(glm::mat4(1.0f), g.position) * glm::mat4(g.turn), g.model, g.scale, g.own});
     }
 }
 

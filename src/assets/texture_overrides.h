@@ -55,6 +55,9 @@ public:
                                               std::string_view suffix = {}) const;
     // An item GLB in the selected pack (models/items/it<number>.glb).
     std::optional<std::filesystem::path> find_item_model(std::uint32_t number) const;
+    // Optional cosmetic effect for a confirmed launch with these IT numbers.
+    std::uint32_t ranged_launch_effect(std::uint32_t weapon, std::uint32_t projectile) const;
+    int held_item_pitch(std::uint32_t number) const; // degrees about +Y in the item's grip frame; 0 if unset
     // Whether any file is keyed by content hash, so that a lookup has to hash the game's file.
     bool has_hashed() const { return index()->hashed != 0; }
     // hailstone.ini display.material_maps: off, decode_texture_map finds nothing (the surfaces stay flat).
@@ -71,6 +74,8 @@ private:
         // "<stem>", "<subfolder>/<stem>" and "#<hash>" (by-hash/), lower case.
         std::unordered_map<std::string, std::filesystem::path> files;
         std::unordered_map<std::uint32_t, std::filesystem::path> item_models;
+        std::unordered_map<std::uint64_t, std::uint32_t> ranged_launch_effects;
+        std::unordered_map<std::uint32_t, int> held_pitches;
         std::size_t hashed = 0;
         std::uint64_t generation = 0;
     };

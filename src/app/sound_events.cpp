@@ -215,7 +215,6 @@ void SoundEvents::spell_cue(net::GameConnection& conn, const net::SoundCue& c) {
     // spawn as caster and target; PlayerZoneClient::IWasHit runs stage 2 for every OP_Action 231 (both
     // copies) with the packet's source as caster and the struck spawn as target.
     const game::SpellData* sp = conn.spell_table().get(c.spell);
-    if (!sp) return;
     const game::WorldState& world = conn.world();
     bool cast = c.kind == net::SoundCue::Kind::BeginCast;
     const game::Spawn* caster = find_spawn(world, c.source);
@@ -225,14 +224,15 @@ void SoundEvents::spell_cue(net::GameConnection& conn, const net::SoundCue& c) {
     if (game::effect_source_count() > 0) {
         game::SpellStageRequest request;
         request.spell = c.spell;
-        request.effect = sp->spell_anim >= 1 ? static_cast<std::uint32_t>(sp->spell_anim) : 0;
+        request.effect = sp && sp->spell_anim >= 1 ? static_cast<std::uint32_t>(sp->spell_anim) : 0;
         request.stage = cast ? game::EffectStage::Cast : game::EffectStage::Impact;
         bool replaces = false;
         std::vector<game::StageSound> sounds;
         // A cast ends the caster's cast before it, and a landing the cast of its spell (not a proc's landing in
         // the middle of another cast): their sounds stop.
-        end_cast_sounds(c.source, cast ? 0 : c.spell);
-        if (game::start_extra_spell_sound(request, sounds, replaces)) {
+        const bool answered = game::start_extra_spell_sound(request, sounds, replaces);
+        if (sp || answered) end_cast_sounds(c.source, cast ? 0 : c.spell);
+        if (answered) {
             for (const game::StageSound& s : sounds) {
                 const bool on_caster = s.on_caster || cast || !target;
                 const game::Spawn* on = on_caster ? caster : target;
@@ -247,6 +247,8 @@ void SoundEvents::spell_cue(net::GameConnection& conn, const net::SoundCue& c) {
             if (replaces) return;
         }
     }
+    // A pack may label and voice a server spell without supplying its gameplay definition.
+    if (!sp) return;
     game::SpellEffectStageInput in;
     in.stage = cast ? kStageCast : kStageImpact;
     in.have_caster = caster != nullptr;
@@ -287,6 +289,14 @@ std::uint32_t SoundEvents::play_extra_at(const game::Spawn& s, const game::Stage
     // As PlayerClient::PlaySound places a spawn's: its position, its height for the distances.
     const glm::vec3 at = s.display_valid ? s.display_position : s.position;
     return audio_.play_sound(std::move(pcm), audio::spawn_sound_control(at, height_of(s), local));
+}
+
+void SoundEvents::ranged_launch(const game::Spawn& source, std::uint32_t effect) {
+    std::vector<game::StageSound> sounds;
+    bool replaces = false;
+    if (game::start_extra_spell_sound({.effect = effect, .stage = game::EffectStage::Impact}, sounds, replaces))
+        for (const auto& sound : sounds)
+            if (sound.on_caster) play_extra_at(source, sound, true);
 }
 
 void SoundEvents::set_placed_loops(const std::vector<game::PlacedStageSound>& sounds) {
