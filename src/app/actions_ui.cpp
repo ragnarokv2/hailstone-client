@@ -339,7 +339,11 @@ void ActionsUi::message(net::GameConnection& conn, const mech::SkillMessage& m) 
 std::string ActionsUi::skill_name(net::GameConnection& conn, std::uint32_t skill) const {
     if (skill == mech::skill::kSlam) return "Slam";
     std::uint32_t id = mech::skill_name_eqstr(skill);
-    return id ? conn.strings().format(id, {}) : "Skill " + std::to_string(skill);
+    if (id == 0) {
+        std::string named = conn.strings().skill_name(skill, 0);
+        return named.starts_with("[0]") ? "Skill " + std::to_string(skill) : named;
+    }
+    return conn.strings().skill_name(skill, id);
 }
 
 std::string ActionsUi::button_label(net::GameConnection& conn, const HotButton& b) const {

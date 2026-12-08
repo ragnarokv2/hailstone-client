@@ -57,3 +57,21 @@ TEST_CASE("sparse server names preserve stock database strings and cannot create
     CHECK(strings.db_string(60001, 4).empty());
     CHECK(game::spell_display_name(strings, spells, 60001).empty());
 }
+
+TEST_CASE("a server's skill_names.txt names a skill and falls back to the eqstr") {
+    using namespace hailstone;
+    test::ScratchDir base("skill_base"), server("skill_server");
+    std::ofstream(server.path() / "skill_names.txt") << "78^Sharpshooting\n0^Blunt Hitting\nbad^x\n";
+    GameDir files(base.path());
+    game::EqStrings strings;
+    strings.set(1000, "Stock name");
+    strings.load(files);
+    strings.set(1000, "Stock name");
+    CHECK(strings.skill_name(78, 0) == "[0]"); // no override loaded: the stock behaviour
+    files.set_overlay(server.path());
+    strings.load(files);
+    strings.set(1000, "Stock name");
+    CHECK(strings.skill_name(78, 0) == "Sharpshooting");
+    CHECK(strings.skill_name(0, 1000) == "Blunt Hitting"); // a stock skill may be renamed
+    CHECK(strings.skill_name(1, 1000) == "Stock name");
+}

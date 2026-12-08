@@ -59,20 +59,22 @@ void EqStrings::load(const GameDir& game) {
         const auto result = std::from_chars(s.data(), s.data() + s.size(), n);
         return result.ec == std::errc{} && result.ptr == s.data() + s.size();
     };
-    const auto load_extra = [&](std::string_view file, bool names_only) {
+    const auto load_extra = [&](std::string_view file, bool names_only, std::uint32_t name_type = core::kSpellNameOverlayType) {
         if (!game.from_overlay(file)) return;
         const auto path = game.find(file);
         if (!path) return;
         if (auto data = read_file(*path, 256u << 10)) {
             for_each_line(*data, [&](std::string_view row) {
                 const auto split = row.find('^');
-                std::uint32_t id = 0, type = core::kSpellNameOverlayType;
-                if (split == std::string_view::npos || !decimal(row.substr(0, split), id) || id == 0) return;
+                std::uint32_t id = 0, type = name_type;
+                if (split == std::string_view::npos || !decimal(row.substr(0, split), id) ||
+                    (id == 0 && name_type != core::kSkillNameOverlayType)) return; // skill 0 is a skill
+
                 row.remove_prefix(split + 1);
                 if (!names_only) {
                     const auto separator = row.find('^');
                     if (separator == std::string_view::npos || !decimal(row.substr(0, separator), type) ||
-                        type == core::kSpellNameOverlayType) return;
+                        type == core::kSpellNameOverlayType || type == core::kSkillNameOverlayType) return;
                     row.remove_prefix(separator + 1);
                 }
                 row = row.substr(0, row.find('^'));
@@ -82,6 +84,13 @@ void EqStrings::load(const GameDir& game) {
     };
     load_extra("dbstr_extra.txt", false);
     load_extra("spell_names.txt", true);
+    // Extension past RoF2: a server names a skill the game has no name for (or renames one), `skill^name` rows.
+    load_extra("skill_names.txt", true, core::kSkillNameOverlayType);
+}
+
+std::string EqStrings::skill_name(std::uint32_t skill, std::uint32_t eqstr) const {
+    if (auto it = db_.find(db_key(skill, core::kSkillNameOverlayType)); it != db_.end()) return it->second;
+    return format(eqstr, {});
 }
 
 std::string EqStrings::db_string(std::uint32_t id, std::uint32_t type) const {

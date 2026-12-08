@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- A server can name a skill the game has no name for (such as 78) with `skill_names.txt` in its assets, and its guildmaster can train a skill past 77 at the cap it sends. Stock servers are unchanged.
 - Opt-in item packs can add a sound and flash at a confirmed local ammo launch or correct a model?s grip without turning its standalone mesh. The offline viewer can show item turnarounds and preview a model in flight.
 - Servers can supply sparse AA strings and display-only spell names. World objects and projectiles prefer explicitly selected item GLBs over same-named zone actors.
 - Links for items or augments above the stock 20-bit ID limit now use the wide form instead of linking to the wrong item.

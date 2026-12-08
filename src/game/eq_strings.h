@@ -30,6 +30,8 @@ public:
     // A tracked argument reports its first direct substitution, in bytes.
     std::string format(std::uint32_t id, std::span<const std::string> args, ArgumentSpan* tracked = nullptr) const;
     std::string db_string(std::uint32_t id, std::uint32_t type) const;
+    // A skill's name: the server's skill_names.txt row, else eqstr `eqstr` (CSkillMgr's name token).
+    std::string skill_name(std::uint32_t skill, std::uint32_t eqstr) const;
     // Adds or replaces a template (tests).
     void set(std::uint32_t id, std::string text) { templates_[id] = std::move(text); }
 
