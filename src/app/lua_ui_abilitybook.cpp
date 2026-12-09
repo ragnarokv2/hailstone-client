@@ -249,7 +249,7 @@ std::uint32_t skill_classes(const UiHost& h, std::uint32_t skill) {
     const std::uint32_t mask = h.conn->player_class_mask();
     const auto level = static_cast<std::int32_t>(h.character->sheet().level);
     std::uint32_t m = 0;
-    for (std::uint32_t c = 1; c <= 16; ++c)
+    for (std::uint32_t c = 1; c <= 16; ++c) // skill caps are tabled for the 16 stock classes only
         if ((mask & (1u << (c - 1))) &&
             h.character->skill_cap(level, static_cast<std::int32_t>(c), static_cast<std::int32_t>(skill), false) > 0)
             m |= 1u << (c - 1);
@@ -500,8 +500,8 @@ int AbilityBookState(lua_State* L) {
     lua_newtable(L);
     const std::uint32_t mask = h.conn ? h.conn->player_class_mask() : 0;
     int n = 0;
-    for (std::uint32_t c = 1; c <= 16; ++c) {
-        if (!(mask & (1u << (c - 1)))) continue;
+    for (std::uint32_t c = 1; c <= game::kMaxPlayerClasses; ++c) {
+        if (!(mask & (1u << (c - 1))) || (c > 16 && !(game::extra_class_mask() >> (c - 1) & 1u))) continue;
         lua_createtable(L, 0, 2);
         lua_pushinteger(L, c);
         lua_setfield(L, -2, "id");

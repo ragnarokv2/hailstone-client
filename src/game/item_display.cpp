@@ -710,18 +710,20 @@ ItemDisplay build_item_display(const net::Item& item, const ItemDisplayContext& 
         TwoLines t;
         t.a = str(ctx, 0xbf8);
         std::string rich_first, rich_second;
-        const auto class_mask = item.classes & 0xffffu;
+        const auto extra = extra_class_mask(); // registered classes past 16 (an extension; 0 on a stock server)
+        const auto class_mask = item.classes & (0xffffu | extra);
         const bool rich = ctx.class_color && class_mask != 0 && class_mask != 0xffffu;
         if (rich) rich_first = escape_stml(t.a);
-        for (int k = 0; k < 16; ++k)
-            if (item.classes & (1u << k)) {
+        for (int k = 0; k < 32; ++k)
+            if (k >= 16 && !(extra & (1u << k))) continue;
+            else if (item.classes & (1u << k)) {
                 auto name = class_abbr(ctx, k);
                 (t.count < 8 ? t.a : t.b) += name + " ";
                 if (rich) (t.count < 8 ? rich_first : rich_second) += class_stml(ctx, k, name) + " ";
                 ++t.count;
             }
         if (t.count == 0) t.a += str(ctx, 0x4c0);
-        else if (t.count >= 16) t.a = str(ctx, 0xbf8) + "  " + str(ctx, 0x3395), t.b.clear();
+        else if (class_mask == 0xffffu) t.a = str(ctx, 0xbf8) + "  " + str(ctx, 0x3395), t.b.clear();
         d.measured[3] = t.a, d.measured[4] = t.b;
         info(std::move(t.a), kWhite, std::move(rich_first));
         if (!t.b.empty()) info(std::move(t.b), kWhite, std::move(rich_second));

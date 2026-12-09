@@ -28,7 +28,7 @@ std::string fmt(const net::GameConnection& c, std::uint32_t id, std::vector<std:
 // CEverQuest::GetClassThreeLetterCode @0x5153c0: "WAR" .. "BER" (eqstr 3065.., the shadow knight and ranger swapped),
 // "UNKNOWN CLASS" (2456) for any other id; the server's short name for a class it renamed (game/eq_names.h).
 std::string class_code(const net::GameConnection& c, std::int32_t id) {
-    if (id >= 1 && id <= 16)
+    if (id >= 1 && id <= static_cast<std::int32_t>(game::kMaxPlayerClasses))
         if (auto own = game::class_name_override(static_cast<std::uint32_t>(id), true)) return *own;
     static constexpr std::uint32_t kCodes[16] = {3065, 3066, 3067, 3069, 3068, 3070, 3071, 3072,
                                                  3073, 3074, 3075, 3076, 3077, 3078, 3079, 5810};

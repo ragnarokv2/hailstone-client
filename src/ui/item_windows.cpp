@@ -164,10 +164,11 @@ const char* item_skill(std::uint8_t type) {
 }
 
 std::string classes_text(std::uint32_t mask) {
-    if ((mask & 0xffff) == 0xffff) return "ALL";
+    const std::uint32_t extra = game::extra_class_mask() & mask; // registered classes past 16
+    if ((mask & 0xffff) == 0xffff && extra == 0) return "ALL";
     std::vector<std::uint32_t> ids;
-    for (std::uint32_t bit = 0; bit < 16; ++bit)
-        if (mask & (1u << bit)) ids.push_back(bit + 1);
+    for (std::uint32_t bit = 0; bit < 32; ++bit)
+        if ((mask & (1u << bit)) && (bit < 16 || (extra >> bit & 1u))) ids.push_back(bit + 1);
     return ids.empty() ? "None" : game::class_list_name(ids, true);
 }
 

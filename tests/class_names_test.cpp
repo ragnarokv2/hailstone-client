@@ -111,14 +111,42 @@ TEST_CASE("class names: the latest call wins; clearing its owner shows the one b
     CHECK(game::class_name(6) == "Druid");
 }
 
+TEST_CASE("class names: a registered class past 16 shows everywhere; an unregistered one is unchanged") {
+    Clean clean;
+    // Stock: ids past 16 read "Class <id>", and no mask text or item class line lists them.
+    CHECK(game::class_name(17) == "Class 17");
+    CHECK(game::class_short_name(17) == "Class 17");
+    CHECK(game::extra_class_mask() == 0);
+    CHECK(game::class_mask_name(0x1u | (1u << 16)) == "War");
+    CHECK(game::class_name(20) == "Warrior Guildmaster");
+
+    REQUIRE(game::set_class_name_override(5, 17, "Sentinel", "SEN"));
+    CHECK(game::class_name(17) == "Sentinel");
+    CHECK(game::class_short_name(17) == "SEN");
+    CHECK(game::class_name_override(17, true) == "SEN");
+    CHECK(game::stock_class_name(17) == "Class 17");
+    CHECK(game::extra_class_mask() == (1u << 16));
+    CHECK(game::class_mask_name(0x1u | (1u << 16)) == "War/Sen");
+    CHECK(game::class_mask_name(1u << 17) == ""); // class 18 is not registered
+    const std::vector<std::uint32_t> ids{1, 17};
+    CHECK(game::class_list_name(ids, true) == "WAR/SEN");
+    // A name alone: the short name falls back to the long one, as for any class without an abbreviation.
+    REQUIRE(game::set_class_name_override(5, 32, "Warden", ""));
+    CHECK(game::class_short_name(32) == "Warden");
+    // Its owner leaving removes the classes.
+    game::clear_class_name_overrides(5);
+    CHECK(game::class_name(17) == "Class 17");
+    CHECK(game::extra_class_mask() == 0);
+    CHECK(game::class_mask_name(1u << 16) == "");
+}
+
 TEST_CASE("class names: refused input changes nothing") {
     Clean clean;
     REQUIRE(game::set_class_name_override(7, 1, "Vanguard", "VAN"));
     const auto revision = game::class_names_revision();
     const std::string longest(game::kClassNameMax, 'x');
     CHECK_FALSE(game::set_class_name_override(7, 0, "Nobody", "NOB"));                   // not a player class
-    CHECK_FALSE(game::set_class_name_override(7, 17, "Nobody", "NOB"));
-    CHECK_FALSE(game::set_class_name_override(7, 20, "Nobody", "NOB"));                  // a guildmaster follows its class
+    CHECK_FALSE(game::set_class_name_override(7, 33, "Nobody", "NOB"));                  // past the 32 a mask holds
     CHECK_FALSE(game::set_class_name_override(0, 1, "Nobody", "NOB"));                   // no owner
     CHECK_FALSE(game::set_class_name_override(7, 1, longest + "x", "VAN"));              // 33 bytes
     CHECK_FALSE(game::set_class_name_override(7, 1, "Vanguard", "VANGD"));               // 5 bytes

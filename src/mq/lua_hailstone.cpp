@@ -736,8 +736,9 @@ int l_set_player_classes(lua_State* L) {
     return 0;
 }
 
-// hailstone.set_class_name(class_id, name [, short_name]): the server's name for a player class (1-16) and its short
-// name; nil or "" shows the stock one. Display only (game/eq_names.h). A class id outside 1-16, a name over 32 bytes, a
+// hailstone.set_class_name(class_id, name [, short_name]): the server's name for a player class (1-16, or a class
+// 17-32 it registers: an extension past RoF2) and its short name; nil or "" shows the stock one. Display only
+// (game/eq_names.h). A class id outside 1-32, a name over 32 bytes, a
 // short name over 4 or a control character in either is an error, and nothing changes. The names are the script's.
 int l_set_class_name(lua_State* L) {
     need_cap(L, plugin::kCapExtend, "hailstone.set_class_name");
@@ -745,10 +746,10 @@ int l_set_class_name(lua_State* L) {
     std::size_t name_size = 0, short_size = 0;
     const char* name = luaL_optlstring(L, 2, "", &name_size);
     const char* short_name = luaL_optlstring(L, 3, "", &short_size);
-    if (id < 1 || id > 16 ||
+    if (id < 1 || id > game::kMaxPlayerClasses ||
         !game::set_class_name_override(Script::of(L).class_names_owner, static_cast<std::uint32_t>(id),
                                        std::string_view(name, name_size), std::string_view(short_name, short_size)))
-        return luaL_error(L, "hailstone.set_class_name: a player class is 1-16, a name at most %d bytes and a short "
+        return luaL_error(L, "hailstone.set_class_name: a player class is 1-32, a name at most %d bytes and a short "
                              "name at most %d, without control characters",
                           static_cast<int>(game::kClassNameMax), static_cast<int>(game::kClassShortNameMax));
     Script::of(L).registered = true; // it stays for the names it gave, which go when it ends

@@ -33,15 +33,20 @@ std::uint32_t chat_class_color(std::uint32_t class_id);
 // Joins several classes for multiclass display: "Warrior / Cleric / Wizard".
 // Zero ids are skipped. With abbreviate, uses the short names: "WAR/CLR/WIZ".
 std::string class_list_name(std::span<const std::uint32_t> class_ids, bool abbreviate = false);
-// A class bit mask (bit c-1 = class c, classes 1..16) as the multiclass display shows it: "War/Clr/Wiz"; "" for
-// none.
+// A class bit mask (bit c-1 = class c, classes 1..16, and 17..32 where a plugin registered them) as the
+// multiclass display shows it: "War/Clr/Wiz"; "" for none.
 std::string class_mask_name(std::uint32_t mask);
 
 // ---- the server's class names (an extension past RoF2: sdk set_class_name, hailstone.set_class_name) ----
 // Display only: class ids, class checks and everything sent to the server keep the stock classes. A plugin or script
-// names a player class (1-16) for the server it plays on; the name belongs to it (`owner`, a process-unique token)
+// names a player class (1-32) for the server it plays on; the name belongs to it (`owner`, a process-unique token)
 // and goes when it is cleared (the owner unloads, loses `extend`, or the session leaves the server). Several owners
 // may name one class: the latest call wins, and when its owner clears, the one before shows again.
+// An extension past RoF2's 16 classes: a plugin may register class ids 17-32 (bit id-1 of a class mask) the same
+// way. Without one, those ids are "Class <id>" and absent from every mask text, as on a stock server.
+inline constexpr std::uint32_t kMaxPlayerClasses = 32;
+// The registered classes past 16, as a class mask (0 on a stock server).
+std::uint32_t extra_class_mask();
 inline constexpr std::size_t kClassNameMax = 32;      // bytes
 inline constexpr std::size_t kClassShortNameMax = 4;  // bytes
 // The stock client's names, whatever a server calls the class: for what names a class to the game (a layout's
@@ -49,7 +54,7 @@ inline constexpr std::size_t kClassShortNameMax = 4;  // bytes
 std::string stock_class_name(std::uint32_t class_id);
 std::string stock_class_short_name(std::uint32_t class_id);
 // Sets `owner`'s names for player class `class_id`: an empty one shows the stock name. Both empty takes `owner`'s
-// names for the class back. Refused (false, nothing changes) for a class outside 1-16, owner 0, a name longer than
+// names for the class back. Refused (false, nothing changes) for a class outside 1-32, owner 0, a name longer than
 // kClassNameMax or a short name longer than kClassShortNameMax bytes, or a control character in either.
 bool set_class_name_override(std::uint64_t owner, std::uint32_t class_id, std::string_view name,
                              std::string_view short_name);

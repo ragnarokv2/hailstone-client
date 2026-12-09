@@ -707,7 +707,7 @@ compiled plugin does. Each part needs the same capability as in a compiled plugi
 | `hailstone.hooks{ nameplate = function(spawn, text) ... end }` | a Lua-only hook (`extend`); see "The nameplate hook" below |
 | `set_active(on)`, `set_flag(name, on)` | the switches: `wide_item_links`, `items_any_class`, `hide_any_class`, `aa_any_level`, `aa_train_all`, `augment_classes`, `research_classes`, `focus_classes`, `backstab_either_hand`, `solo_adventure`, `block_fast_camp` (`extend`) |
 | `set_player_classes(mask)`, `set_character_classes(name, mask)`, `set_pet_list{{spawn =, class =}}`, `set_vitals{max_hp =, ...}` | what the server knows (`extend`) |
-| `set_class_name(class_id, name [, short_name])` | the server's name and short name for a player class (1-16); see "Class names from Lua" below (`extend`) |
+| `set_class_name(class_id, name [, short_name])` | the server's name and short name for a player class (1-16, or 17-32 to register one); see "Class names from Lua" below (`extend`) |
 | `on_packet(stream, direction, opcode, fn)` | `fn(opcode, data)` for each such packet (`'world'` / `'zone'`, `'in'` / `'out'`, opcode 0 all): `true` drops it, a string replaces its data. At most 256 a script (each call adds one until the script ends; an error past them). Use `string.pack` / `string.unpack` for layouts (`packets`) |
 | `send_packet(stream, opcode, data)` | a packet to the server (`packets`) |
 | `ui_function(name, fn)`, `option{name, label, min, max, get, set}`, `menu(label, command)` | for its windows, as a compiled plugin's (`ui`); `hs.UI.plugins.Get("<script name>")`. A Lua social cannot call them (an error) |
@@ -1202,7 +1202,7 @@ changes as a plugin. With the `extend` capability a plugin can:
 - **tell the client what its server knows**:
   - `set_player_classes` and `set_character_classes`: multiclass masks, shown as "War/Clr" in the window title,
     character select and the guild window;
-  - `set_class_name(class_id, name, short_name)`: the server's name and short name for a player class (1-16) (class 1
+  - `set_class_name(class_id, name, short_name)`: the server's name and short name for a player class (1-16, or 17-32 to register one) (class 1
     shown as "Vanguard", "VAN"); see "Class names" below;
   - `set_pet_list`: several pets, with their gauges and the focused pet;
   - `set_vitals`: the server's HP, mana and endurance in place of the client's formulas; the values also become the
@@ -1245,13 +1245,21 @@ ABI 3, so test `HAILSTONE_HOST_HAS(host, set_class_name)` first. Lua:
   list ("Van/Clr"); item and spell class lists, the Ability Book, the Find window; the class's guildmasters (20-35 read
   "<name> Guildmaster"); MQ's `${Me.Class}`, `${Spawn.Class}`, `Class.Name` and `Class.ShortName` (`Class.ID` stays
   the id). NPC-only classes (banker, merchant, ...) are not renamed.
+- **Classes past 16 (an extension past RoF2).** Naming a class 17-32 registers it: bit `id - 1` of a class mask
+  (the item class line, `set_player_classes`, `set_character_classes`, the guild and raid masks) then shows that name
+  where the 16 stock classes show theirs, and the multiclass `/who` lists it. Until a plugin names one, class 17-32 is
+  "Class <id>" and absent from every mask text, and an item's "ALL" stays the 16 stock classes, as on a stock server;
+  it reads ALL only when no registered class's bit is set on the item. A registered class sets no chat colour, and
+  the stock skill caps and spell levels know only classes 1-16. Ids 20-32 also read as a guildmaster
+  of a stock class (20-35): a registered class there takes its own name over the guildmaster's, so prefer 17-19 where a
+  server's NPCs use guildmasters.
 - **Stock names stay** in the layouts' child names (`CC_Class_Warrior_Button`), bug reports and the login screen's
   saved account list.
 - **Searches take both.** A spawn search (`${Spawn[vanguard]}`, `class Vanguard`) and a `/who` class word take the
   stock name and the server's, long or short. A `/who` word is matched against the stock names first.
 - **Input.** An empty name or short name (NULL in C, nil in Lua) shows the stock one; both empty take the caller's
   names back. A name is at most 32 bytes and a short name at most 4 (UTF-8 bytes), with no control characters. Longer
-  input, or a class id outside 1-16, is refused, not cut: nothing changes, and a compiled plugin gets a log line (the
+  input, or a class id outside 1-32, is refused, not cut: nothing changes, and a compiled plugin gets a log line (the
   first time), a script an error.
 - **Lifetime.** The names belong to their setter. They go when it unloads or stops, loses `extend`, or the session
   leaves the server. Character select on the same server keeps them while their owner runs (naming classes there needs

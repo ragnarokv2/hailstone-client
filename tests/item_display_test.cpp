@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "game/eq_names.h"
 #include "game/eq_strings.h"
 #include "game/item_compare.h"
 #include "game/item_display.h"
@@ -881,4 +882,26 @@ TEST_CASE("Spell Slot Details: teal labels, gold slot numbers, a green duration,
           "A very long sentence that keeps going: and then");
     CHECK(game::stml_leading_label("(L65): x") == "(L65): x");
     CHECK(game::stml_leading_label("no colon") == "no colon");
+}
+
+TEST_CASE("build_item_display: a class registered past 16 shows on the item's class line") {
+    auto s = strings();
+    net::Item it;
+    it.name = "Test Sword";
+    game::ItemDisplayContext ctx;
+    ctx.strings = &s;
+    const auto class_line = [&](std::uint32_t classes) {
+        it.classes = classes;
+        return game::build_item_display(it, ctx).measured[3];
+    };
+    // Stock: a bit past 16 is not listed, and the 16 stock bits read ALL.
+    CHECK(class_line(1 | (1u << 16)) == "Class: WAR ");
+    CHECK(class_line(0xffffu | (1u << 16)) == "Class:   ALL");
+    REQUIRE(game::set_class_name_override(77, 17, "Sentinel", "SEN"));
+    CHECK(class_line(1 | (1u << 16)) == "Class: WAR SEN ");
+    CHECK(class_line(1u << 17) == "Class: None"); // class 18 is not registered
+    CHECK(class_line(0xffffu).find("ALL") != std::string::npos);
+    CHECK(class_line(0xffffu | (1u << 16)).find("SEN") != std::string::npos);
+    game::clear_class_name_overrides(77);
+    CHECK(class_line(1 | (1u << 16)) == "Class: WAR ");
 }

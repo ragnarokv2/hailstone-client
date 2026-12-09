@@ -84,7 +84,7 @@ struct ClassNameOverride {
 };
 struct ClassNameOverrides {
     std::mutex mutex;
-    std::array<std::vector<ClassNameOverride>, std::size(kClasses)> classes;
+    std::array<std::vector<ClassNameOverride>, kMaxPlayerClasses> classes;
     std::atomic<bool> any{false};
     std::atomic<std::uint64_t> revision{1};
 
@@ -99,10 +99,10 @@ ClassNameOverrides& overrides() {
     return o;
 }
 
-// The latest owner's names for player class `class_id` (1-16), either of which may be empty.
+// The latest owner's names for player class `class_id` (1-32), either of which may be empty.
 std::optional<std::pair<std::string, std::string>> override_of(std::uint32_t class_id) {
     ClassNameOverrides& o = overrides();
-    if (!o.any.load(std::memory_order_acquire) || class_id < 1 || class_id > std::size(kClasses)) return std::nullopt;
+    if (!o.any.load(std::memory_order_acquire) || class_id < 1 || class_id > kMaxPlayerClasses) return std::nullopt;
     std::lock_guard lock(o.mutex);
     const auto& owners = o.classes[class_id - 1];
     if (owners.empty()) return std::nullopt;
@@ -146,9 +146,10 @@ std::string stock_class_short_name(std::uint32_t class_id) {
 }
 
 std::string class_name(std::uint32_t class_id) {
+    // A registered class past 16 may sit on a guildmaster id (20-32): its own name wins there.
+    if (auto o = override_of(class_id); o && !o->first.empty()) return std::move(o->first);
     if (class_id >= kGmClassFirst && class_id <= kGmClassLast)
         return class_name(class_id - kGmClassFirst + 1) + " Guildmaster";
-    if (auto o = override_of(class_id); o && !o->first.empty()) return std::move(o->first);
     return stock_class_name(class_id);
 }
 
@@ -160,16 +161,14 @@ std::uint32_t chat_class_color(std::uint32_t class_id) {
 }
 
 std::string class_short_name(std::uint32_t class_id) {
-    if (class_id >= 1 && class_id <= std::size(kClasses)) {
-        if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
-        return std::string(kClasses[class_id - 1].abbrev);
-    }
+    if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
+    if (class_id >= 1 && class_id <= std::size(kClasses)) return std::string(kClasses[class_id - 1].abbrev);
     return class_name(class_id);
 }
 
 bool set_class_name_override(std::uint64_t owner, std::uint32_t class_id, std::string_view name,
                              std::string_view short_name) {
-    if (owner == 0 || class_id < 1 || class_id > std::size(kClasses) || name.size() > kClassNameMax ||
+    if (owner == 0 || class_id < 1 || class_id > kMaxPlayerClasses || name.size() > kClassNameMax ||
         short_name.size() > kClassShortNameMax || !printable(name) || !printable(short_name))
         return false;
     ClassNameOverrides& o = overrides();
@@ -219,9 +218,20 @@ std::string class_list_name(std::span<const std::uint32_t> class_ids, bool abbre
     return out.empty() ? std::string("None") : out;
 }
 
+std::uint32_t extra_class_mask() {
+    ClassNameOverrides& o = overrides();
+    if (!o.any.load(std::memory_order_acquire)) return 0;
+    std::lock_guard lock(o.mutex);
+    std::uint32_t mask = 0;
+    for (std::size_t c = std::size(kClasses); c < kMaxPlayerClasses; ++c)
+        if (!o.classes[c].empty()) mask |= 1u << c;
+    return mask;
+}
+
 std::string class_mask_name(std::uint32_t mask) {
     std::string out;
-    for (std::size_t c = 0; c < 16 && c < std::size(kClasses); ++c) {
+    mask &= 0xffffu | extra_class_mask(); // a class past 16 shows only where a plugin registered it
+    for (std::size_t c = 0; c < kMaxPlayerClasses; ++c) {
         if (!((mask >> c) & 1u)) continue;
         const std::string short_name = class_short_name(static_cast<std::uint32_t>(c + 1));
         std::string_view a = short_name; // "WAR" -> "War"
