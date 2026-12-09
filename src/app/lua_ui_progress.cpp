@@ -70,6 +70,11 @@ std::optional<SkillRow> skill_row(const UiHost& host, std::uint32_t id) {
         r.base = c.skill_value(id);
         r.value = ch ? ch->skill_with_item_mods(id, true) : r.base;
         r.cap = ch ? ch->skill_cap(ch->sheet().level, ch->sheet().class_id, static_cast<std::int32_t>(id)) : 0;
+        // Extension past RoF2: a server's skill past 77 has no SkillCaps.txt row; its cap is the guildmaster's, else the value.
+        if (id > 77 && r.cap == 0) {
+            const auto& t = c.training();
+            r.cap = t && t->skill_caps[id] > 0 ? static_cast<std::int32_t>(t->skill_caps[id]) : r.value;
+        }
     } else if (id < 0x84) {
         r.name = c.strings().format(game::language_eqstr(id - 100), {});
         r.base = r.value = c.skill_value(id);

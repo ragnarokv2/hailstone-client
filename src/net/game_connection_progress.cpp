@@ -406,7 +406,7 @@ bool GameConnection::handle_profile_progression(Op op, const AppPacket& p) {
                 if (update->index >= 32 || update->value > 100) return true;
                 if (profile_->languages.size() <= update->index) profile_->languages.resize(update->index + 1);
                 profile_->languages[update->index] = static_cast<std::uint8_t>(update->value);
-            } else if (update->index < 78 && update->index < profile_->skills.size()) {
+            } else if (update->index < profile_->skills.size()) {
                 profile_->skills[update->index] = static_cast<std::uint32_t>(update->value);
             }
         }

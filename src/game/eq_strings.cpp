@@ -6,6 +6,8 @@
 #include <string_view>
 
 #include "core/game_dir.h"
+#include "core/log.h"
+#include "game/eq_names.h"
 #include "core/server_string_ids.h"
 
 namespace hailstone::game {
@@ -64,6 +66,7 @@ void EqStrings::load(const GameDir& game) {
         const auto path = game.find(file);
         if (!path) return;
         if (auto data = read_file(*path, 256u << 10)) {
+            const auto before = db_.size();
             for_each_line(*data, [&](std::string_view row) {
                 const auto split = row.find('^');
                 std::uint32_t id = 0, type = name_type;
@@ -80,12 +83,33 @@ void EqStrings::load(const GameDir& game) {
                 row = row.substr(0, row.find('^'));
                 if (!row.empty()) db_[db_key(id, type)] = std::string(row);
             });
+            if (name_type == core::kSkillNameOverlayType)
+                log::info("{}: read {} skill names from {}", file, db_.size() - before, path->string());
         }
     };
     load_extra("dbstr_extra.txt", false);
     load_extra("spell_names.txt", true);
     // Extension past RoF2: a server names a skill the game has no name for (or renames one), `skill^name` rows.
     load_extra("skill_names.txt", true, core::kSkillNameOverlayType);
+    // The same for the classes: `id^Name^Short` rows (display only; stock ids unchanged without the file).
+    constexpr std::uint64_t kClassFileOwner = 0x4841494c434c4153ull;
+    game::clear_class_name_overrides(kClassFileOwner);
+    if (game.from_overlay("class_names.txt"))
+        if (const auto path = game.find("class_names.txt"))
+            if (auto data = read_file(*path, 64u << 10)) {
+                int named = 0;
+                for_each_line(*data, [&](std::string_view row) {
+                    std::uint32_t id = 0;
+                    const auto a = row.find('^');
+                    if (a == std::string_view::npos || !decimal(row.substr(0, a), id)) return;
+                    row.remove_prefix(a + 1);
+                    const auto b = row.find('^');
+                    const auto name = row.substr(0, b);
+                    const auto abbrev = b == std::string_view::npos ? std::string_view{} : row.substr(b + 1, row.find('^', b + 1) - b - 1);
+                    named += set_class_name_override(kClassFileOwner, id, name, abbrev);
+                });
+                log::info("class_names.txt: named {} classes from {}", named, path->string());
+            }
 }
 
 std::string EqStrings::skill_name(std::uint32_t skill, std::uint32_t eqstr) const {

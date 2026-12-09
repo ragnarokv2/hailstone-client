@@ -292,13 +292,15 @@ void StatsUi::draw(net::GameConnection& conn, const ClassColors& class_colors) {
             ImGui::TableSetupColumn("Value");
             ImGui::TableSetupColumn("Cap");
             ImGui::TableHeadersRow();
-            for (std::uint32_t k = 0; k < 78; ++k) {
+            for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(game::mechanics::kSkills); ++k) {
                 std::int32_t value = ch.adjusted_skill(k);
                 std::int32_t cap = ch.skill_cap(sheet.level, sheet.class_id, static_cast<std::int32_t>(k));
+                if (k > 77) cap = cap ? cap : value; // a server's skill past 77 has no SkillCaps.txt row
                 if (value == 0 && cap == 0) continue;
+                if (k > 77 && value <= 0) continue; // 0xFFFFFFFF: the server gives the character no such skill
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                std::string name = conn.strings().format(skill_name_eqstr(k), {});
+                std::string name = conn.skill_name(k);
                 ImGui::TextUnformatted(name.empty() ? std::to_string(k).c_str() : name.c_str());
                 ImGui::TableSetColumnIndex(1);
                 ImGui::Text("%d", value);

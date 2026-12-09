@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/game_dir.h"
+#include "game/eq_names.h"
 #include "game/eq_strings.h"
 #include "game/spell_display_name.h"
 #include "scratch_dir.h"
@@ -74,4 +75,25 @@ TEST_CASE("a server's skill_names.txt names a skill and falls back to the eqstr"
     CHECK(strings.skill_name(78, 0) == "Sharpshooting");
     CHECK(strings.skill_name(0, 1000) == "Blunt Hitting"); // a stock skill may be renamed
     CHECK(strings.skill_name(1, 1000) == "Stock name");
+}
+
+TEST_CASE("a server's class_names.txt names a class and goes away when the file does") {
+    using namespace hailstone;
+    test::ScratchDir base("class_base"), server("class_server");
+    std::ofstream(server.path() / "class_names.txt") << "17^Gunslinger^GUN\n1^Warlord\nbad^x\n99^Nope^NO\n";
+    GameDir files(base.path());
+    game::EqStrings strings;
+    strings.load(files);
+    CHECK(game::class_name(17) == "Class 17");
+    files.set_overlay(server.path());
+    strings.load(files);
+    CHECK(game::class_name(17) == "Gunslinger");
+    CHECK(game::class_short_name(17) == "GUN");
+    CHECK(game::class_name(1) == "Warlord");
+    CHECK(game::class_short_name(1) == "WAR"); // no short name: stock
+    CHECK(game::class_name(2) == "Cleric");
+    files.set_overlay({});
+    strings.load(files);
+    CHECK(game::class_name(17) == "Class 17");
+    CHECK(game::class_name(1) == "Warrior");
 }

@@ -611,7 +611,8 @@ Beside them go `hailstone.cfg` and the folders `scripts/` and `plugins/` (docs/p
 needed.
 
 For sparse display text, add `dbstr_extra.txt` (`id^type^text^` rows), `spell_names.txt` (`id^name` rows) or
-`skill_names.txt` (`skill^name` rows: names a skill the game has no name for, such as 78, or renames one)
+`skill_names.txt` (`skill^name` rows: names a skill the game has no name for, such as 78, or renames one) or
+`class_names.txt` (`id^Name^Short` rows: a player class's display name, such as extended class 17)
 to the selected server's `assets/` folder. They supplement the normal tables and cannot define spells or
 alter spell-file checksums. The base game folder is not edited.
 
