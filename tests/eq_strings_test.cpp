@@ -5,7 +5,9 @@
 #include <vector>
 
 #include "core/game_dir.h"
+#include "assets/texture_overrides.h"
 #include "game/eq_names.h"
+#include "game/item_icon_pack.h"
 #include "game/eq_strings.h"
 #include "game/spell_display_name.h"
 #include "scratch_dir.h"
@@ -96,4 +98,22 @@ TEST_CASE("a server's class_names.txt names a class and goes away when the file 
     strings.load(files);
     CHECK(game::class_name(17) == "Class 17");
     CHECK(game::class_name(1) == "Warrior");
+}
+
+TEST_CASE("a texture pack's ui/item_icons/<idfile>.png replaces an item's icon, else it stays") {
+    using namespace hailstone;
+    test::ScratchDir pack("icon_pack");
+    std::filesystem::create_directories(pack.path() / "ui" / "item_icons");
+    std::ofstream(pack.path() / "ui" / "item_icons" / "it90001.png") << "x";
+    assets::texture_overrides().set_folder(pack.path());
+    const auto n = game::pack_icon_for("IT90001");
+    CHECK(n >= game::kPackIconBase);
+    CHECK(game::pack_icon_for("it90001") == n);
+    CHECK(game::pack_icon_for("IT10649") == 0);
+    CHECK(game::pack_icon_for("../x") == 0);
+    REQUIRE(game::pack_icon_path(n));
+    CHECK(game::pack_icon_path(n)->filename() == "it90001.png");
+    CHECK_FALSE(game::pack_icon_path(1234));
+    assets::texture_overrides().set_folder({});
+    CHECK(game::pack_icon_for("IT90001") == 0);
 }

@@ -237,11 +237,20 @@ void ClientApp::draw_ui(float fps, const AbilityView& ability) {
             // deity and start zone lists all come from these.
             if (const auto& data = conn_->char_create_data()) {
                 for (const auto& c : data->combos) {
-                    if (!net::char_create_allowed(c, conn_->world_expansions()) || !game::is_playable_race(c.race)) continue;
                     const bool extended = game::is_extended_player_class(c.class_);
                     if (c.class_ > 16 && !extended) continue;
+                    if (!net::char_create_allowed(c, conn_->world_expansions()) || !game::is_playable_race(c.race)) {
+                        if (extended)
+                            log::info("create: class {} race {} not offered: expansions {:#x} needed, {:#x} owned, playable {}", c.class_,
+                                      c.race, c.expansion_required, conn_->world_expansions(), game::is_playable_race(c.race));
+                        continue;
+                    }
                     if (extended) {
-                        if (!net::default_char_create(*data, c, 0)) continue;
+                        if (!net::default_char_create(*data, c, 0)) {
+                            log::info("create: class {} race {} not offered: the world sent no allocation {}", c.class_, c.race,
+                                      c.allocation_index);
+                            continue;
+                        }
                         create_view_.extended_classes = true;
                     }
                     ui::CreateOption o{c.race, c.class_, c.deity, c.zone, {}, {}};

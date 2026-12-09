@@ -381,6 +381,7 @@ add_library(hailstone_engine STATIC
   src/platform/gpu_external_memory.cpp
   src/platform/process.cpp
   src/game/eq_names.cpp
+  src/game/item_icon_pack.cpp
   src/ui/font_faces.cpp
   src/ui/imgui_layer.cpp
   src/ui/imgui_vk_textures.cpp

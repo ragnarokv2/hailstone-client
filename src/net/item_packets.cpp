@@ -8,6 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 
+#include "game/item_icon_pack.h"
 #include "net/opcodes.h"
 #include "net/packet_io.h"
 
@@ -277,6 +278,8 @@ Item read_item_at(ByteReader& r, int depth) {
         b.item = read_item_at(r, depth + 1);
         it.contents.push_back(std::move(b));
     }
+    // Extension past RoF2: a texture pack's own picture for this model (game/item_icon_pack.h).
+    if (const auto pack = game::pack_icon_for(it.id_file)) it.icon = pack;
     return it;
 }
 

@@ -20,6 +20,7 @@
 #include "core/log.h"
 #include "core/path_utf8.h"
 #include "core/sha256.h"
+#include "game/item_icon_pack.h"
 #include "render/gpu.h"
 #include "render/vk_context.h"
 #include "render/vk_util.h"
@@ -486,13 +487,13 @@ std::unique_ptr<UiTextures::Entry> UiTextures::upload(assets::Image rgba, const 
     return e;
 }
 
-const UiTextures::Texture* UiTextures::picture(const std::filesystem::path& file) {
+const UiTextures::Texture* UiTextures::picture(const std::filesystem::path& file, bool keep) {
     const std::string key = file.string();
     if (auto it = pictures_.find(key); it != pictures_.end()) return it->second ? &it->second->info : nullptr;
     // Big pictures: only the last few are kept. An old one goes once the frames that may draw it are done (retire:
     // the one being built included), without waiting for the GPU.
     constexpr std::size_t kKept = 3;
-    while (picture_order_.size() >= kKept) {
+    while (!keep && picture_order_.size() >= kKept) {
         if (auto it = pictures_.find(picture_order_.front()); it != pictures_.end()) {
             retire(std::move(it->second));
             pictures_.erase(it);
@@ -507,7 +508,7 @@ const UiTextures::Texture* UiTextures::picture(const std::filesystem::path& file
     } else {
         log::warn("ui art: cannot read {}", key);
     }
-    picture_order_.push_back(key);
+    if (!keep) picture_order_.push_back(key);
     auto& slot = pictures_[key] = std::move(e);
     return slot ? &slot->info : nullptr;
 }
@@ -525,6 +526,10 @@ std::optional<UiTextures::Cell> UiTextures::grid(const char* pattern, int sheet,
 }
 
 std::optional<UiTextures::Cell> UiTextures::item_icon(std::uint32_t icon) {
+    if (const auto file = game::pack_icon_path(icon)) { // a texture pack's picture for the item's model
+        const Texture* t = picture(*file, true);
+        return t ? std::optional<Cell>(Cell{t->id, 0, 0, 1, 1}) : std::nullopt;
+    }
     auto c = icon_cell(icon);
     return c ? grid("dragitem{}.dds", c->sheet, 40, c->x, c->y) : std::nullopt;
 }

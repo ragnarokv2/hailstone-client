@@ -27,7 +27,7 @@ using net::ItemSlot;
 // ---------------------------------------------------------------- icons
 
 std::optional<IconCell> icon_cell(std::uint32_t icon) {
-    if (icon < 500) return std::nullopt;
+    if (icon < 500 || icon >= 0x70000000u) return std::nullopt; // 0x70000000..: a texture pack's picture (game/item_icon_pack.h)
     std::uint32_t index = icon - 500;
     std::uint32_t cell = index % 36;
     IconCell c;
