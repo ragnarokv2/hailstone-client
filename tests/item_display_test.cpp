@@ -892,7 +892,8 @@ TEST_CASE("build_item_display: a class registered past 16 shows on the item's cl
     ctx.strings = &s;
     const auto class_line = [&](std::uint32_t classes) {
         it.classes = classes;
-        return game::build_item_display(it, ctx).measured[3];
+        const auto d = game::build_item_display(it, ctx);
+        return d.measured[3] + d.measured[4]; // past 8 classes the list wraps to a second line
     };
     // Stock: a bit past 16 is not listed, and the 16 stock bits read ALL.
     CHECK(class_line(1 | (1u << 16)) == "Class: WAR ");
