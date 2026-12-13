@@ -5,11 +5,13 @@
 --   P.HINTS                       the pad hints for the stock parts
 --   P.status(x0, width, name) -> y         the pet's HP, its target and the other pets, from the cursor down; on a
 --                                 server with several pets (NMS), two or more, it lists them all instead (the
---                                 server's order: name, class, health, target for the focused pet): A chooses one,
---                                 Y targets it, and a scope row picks whether the command buttons go to the chosen
---                                 pet alone or to all of them, whichever pet is focused or targeted
---                                 (GameConnection::pet_command_to). A toggle button's ON is the focused pet's, or
---                                 what this window last sent the chosen one.
+--                                 server's order: name, class, health, target for the focused pet); Y targets one.
+--                                 Only P.window() (which sets `routing`) also lets A choose a pet (else A targets it) and adds a scope
+--                                 row, so the command buttons go to the chosen pet alone or to all of them,
+--                                 whichever pet is focused or targeted (GameConnection::pet_command_to); a plugin's
+--                                 window calling these pieces gets the rows and the stock buttons, and does its own
+--                                 commanding. A toggle button's ON is then the focused pet's, or what this window
+--                                 last sent the chosen one.
 --   P.commands(x0, y, width, name, settled) -> y   the stock command buttons under a "Commands" heading
 --   P.buffs(rx0, y0, x1, y1)      the pet's buffs: icon, name, time left
 --   P.window()                    the pack's window: status and commands on the left, buffs on the right; RB
@@ -52,6 +54,7 @@ local TOGGLE = { sit = true, stop = true, regroup = true, taunt = true, hold = t
   spellhold = true }
 local rows, nRows = {}, 0
 local choice, scopeAll = 0, false -- the chosen row, and whether the buttons go to all pets
+local routing = false -- P.window is drawing: the command buttons go to the chosen pet or all
 local known = {} -- the toggles last sent to a pet that is not the focused one: known[name][word]
 
 local function readRows()
@@ -142,7 +145,7 @@ local function pets(x0, leftW)
     local r = rows[n]
     ui.SetCursorPos(x0 - wx, oy - wy)
     local clicked, focused, bx0, by0, bx1, by1 = T.button("##" .. r.id, "", leftW, T.px(62),
-      { primary = not scopeAll and r.index == choice }, pad)
+      { primary = routing and not scopeAll and r.index == choice }, pad)
     local tag = r.class and r.class > 0 and type(className) == "function" and className(r.class, true) or nil
     T.font(20)
     T.textIn(bx0 + T.px(18), by0 + T.px(4), bx0 + leftW * 0.45, by0 + T.px(32),
@@ -157,10 +160,14 @@ local function pets(x0, leftW)
     T.bar(bx0 + leftW * 0.47, by0 + T.px(16), bx1 - T.px(18), by0 + T.px(42), r.fraction, C.good, nil,
       string.format("%d%%", math.floor((r.fraction or 0) * 100 + 0.5)))
     T.unfont()
-    if clicked then choice, scopeAll = r.index, false end
+    if clicked then
+      if routing then choice, scopeAll = r.index, false
+      else API.windows.ClickChild(PW, r.id, "left") end -- (a plugin's window: as the other pets' gauges were)
+    end
     if focused and W.pressed("y") then API.windows.ClickChild(PW, r.id, "left") end -- Y: target it
     oy = by1 + T.px(8)
   end
+  if not routing then return oy end
   local gap = T.px(10)
   local half = (leftW - gap) / 2
   local chosen = chosenRow()
@@ -223,7 +230,7 @@ end
 
 function P.commands(x0, y, leftW, name, settled, cols)
   local wx, wy = ui.GetWindowPos()
-  local multi = readRows()
+  local multi = readRows() and routing
   ui.SetCursorPos(x0 - wx, y - wy)
   T.heading("Commands", leftW)
   cols = cols or 3
@@ -303,8 +310,10 @@ function P.window()
     local settled = AS.settled("Pet") -- (no A press just after the slot picker closed)
     local x0, y0, x1, y1 = W.area()
     local leftW = T.px(720)
+    routing = true
     local oy = P.status(x0, leftW, name)
     P.commands(x0, oy + T.px(24), leftW, name, settled)
+    routing = false
     P.buffs(x0 + leftW + T.px(40), y0, x1, y1)
     if W.pressed("rb") and GPSTATE.openBuffs then
       GPSTATE.petOpen = false -- (folded to the HUD bar while the Buffs window has the pad; its B reopens this)

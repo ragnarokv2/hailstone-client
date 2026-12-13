@@ -6,10 +6,11 @@
 --   width = the window's stock width (unscaled; 240); a Unit Frame Manager layout supplies its own width
 --   fold = "<setting key>": the command buttons fold under a "Pet commands" header the player opens and closes
 --     (kept in the UI settings under that key; folded at first)
--- On a server with several pets (NMS) and no opts.extra, the window lists them all (PetRow<N>_Gauge / _Target, in the
--- server's order: name, class, health, target for the focused pet), and a click on one chooses it; the command
--- buttons then go to the chosen pet alone, or to all of them ("All pets"), whichever pet is focused or targeted and
--- whatever the player has targeted (GameConnection::pet_command_to). A toggle button's lit state is the focused
+-- On a server with several pets (NMS) the window lists them all (PetRow<N>_Gauge / _Target, in the server's order:
+-- name, class, health, target for the focused pet) above opts.extra, whether it has one or not; Shift + click targets
+-- one. Without opts.extra a plain click chooses a pet and the command buttons go to the chosen pet alone, or to all of
+-- them ("All pets"), whichever pet is focused or targeted and whatever the player has targeted
+-- (GameConnection::pet_command_to); with one, the plugin's part does the commanding. A toggle button's lit state is the focused
 -- pet's, or what this window last sent the chosen one. Shift + click on a pet targets it.
 -- Right-click a buff for Spell Info, Add to Blocked Pet Spells or Remove when the buff can be clicked off; Alt +
 -- left click for Spell Info.
@@ -56,7 +57,8 @@ local buttons, buffs, others = {}, {}, {}
 local buffSlots = {} -- by native slot, including filtered effects, so Slot can reuse the saved name
 local nButtons, nBuffs, nOthers = 0, 0, 0
 local rows, nRows = {}, 0 -- the server's pets in its order (several-pets section)
-local multi = false       -- the section shows (two pets or more, no plugin part in the window's place)
+local listed = false      -- the pets are listed (two or more)
+local multi = false       -- ... and the command buttons go to the chosen pet or all (no opts.extra)
 local choice, scopeAll = 0, false -- the chosen row (PetRow<choice>), and whether the buttons go to all pets
 local known = {}          -- the toggles last sent to a pet that is not the focused one: known[name][word]
 local ROW_H, SCOPE_H = 38, 26
@@ -169,13 +171,14 @@ local function gather()
       end
     end
   end
-  multi = nRows >= 2 and not opts.extra and (not cfg or cfg.showOtherPets)
-  if multi then
+  listed = nRows >= 2 and (not cfg or cfg.showOtherPets)
+  multi = listed and not opts.extra
+  if listed then
     local found
     for n = 1, nRows do found = found or rows[n].index == choice end
     if not found then choice = rows[1].index end
   end
-  if (not cfg or cfg.showOtherPets) and not multi then
+  if (not cfg or cfg.showOtherPets) and not listed then
     for i, id in ipairs(OTHER_IDS) do
       if API.windows.ChildShown(WINDOW, id) == true then
         local frac, name = API.windows.ChildGauge(WINDOW, id)
@@ -327,10 +330,10 @@ local function draw_buffs(x, y, icon, gap, columns, s)
   buffmenu.Draw(WINDOW)
 end
 
--- The several-pets section, drawn in the place of a plugin's `extra` (and in place of the other pets' bars).
+-- The several-pets section, drawn in place of the other pets' bars, and above a plugin's `extra` when it has one.
 local SCOPE_TIP = "The command buttons go to the chosen pet alone, or to all of your pets"
 local MULTI = {}
-function MULTI.height() return 6 + nRows * ROW_H + SCOPE_H + 4 end
+function MULTI.height() return 6 + nRows * ROW_H + (multi and SCOPE_H + 4 or 0) end
 function MULTI.draw(x, y, w, s)
   local pad = 9 * s
   y = y + 6 * s
@@ -338,8 +341,8 @@ function MULTI.draw(x, y, w, s)
   for n = 1, nRows do
     local r = rows[n]
     local top = y + (n - 1) * ROW_H * s
-    local chosen = not scopeAll and r.index == choice
-    if chosen or scopeAll then
+    local chosen = multi and not scopeAll and r.index == choice
+    if chosen or (multi and scopeAll) then
       local a = chosen and 0.16 or 0.07
       ui.DrawRectFilled(x + pad - 3 * s, top, x + w - pad + 3 * s, top + (ROW_H - 2) * s, C.accent[1], C.accent[2],
         C.accent[3], a, 5 * s)
@@ -357,11 +360,14 @@ function MULTI.draw(x, y, w, s)
     end
     if T.Hit(HIT[r.id], x + pad, top, x + w - pad, top + (ROW_H - 2) * s) then
       if ui.GetIO().shift then API.windows.ClickChild(WINDOW, r.id, "left") -- targets it
-      else choice, scopeAll = r.index, false end
+      elseif multi then choice, scopeAll = r.index, false end
     end
-    if ui.IsItemHovered() then ui.SetTooltip(r.name .. "\nClick: send the commands to this pet\nShift + click: target it") end
+    if ui.IsItemHovered() then
+      ui.SetTooltip(r.name .. (multi and "\nClick: send the commands to this pet" or "") .. "\nShift + click: target it")
+    end
   end
   y = y + nRows * ROW_H * s
+  if not multi then return y end
   local half = (w - 2 * pad - 4 * s) / 2
   local chosen = chosen_row()
   local label = T.Fit("Chosen: " .. (chosen and chosen.name or "-"), half - 8 * s, T.font.small)
@@ -371,7 +377,14 @@ function MULTI.draw(x, y, w, s)
       { primary = scopeAll, tooltip = SCOPE_TIP .. ". Get lost is not sent to all." }) then scopeAll = true end
   return y + (SCOPE_H + 4) * s
 end
-local function extra_part() return opts.extra or (multi and MULTI or nil) end
+-- The section above a plugin's own part: one block of the two heights and drawings.
+local WITH_EXTRA = {}
+function WITH_EXTRA.height(s) return MULTI.height(s) + opts.extra.height(s) end
+function WITH_EXTRA.draw(x, y, w, s) return opts.extra.draw(x, MULTI.draw(x, y, w, s), w, s) end
+local function extra_part()
+  if not listed then return opts.extra end
+  return opts.extra and WITH_EXTRA or MULTI
+end
 
 local function layout_pet(pet, entries, width, secondary)
   pet.layout = UF.LiveLayout(cfg, entries, width, pet.layout)
