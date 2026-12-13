@@ -692,6 +692,7 @@ void ClientApp::update_music() {
 }
 
 void ClientApp::enter_zone() {
+    window_.release_modifier_keys(); // an Alt (or Shift, Ctrl) whose release the load hid stays held otherwise
     local_body_movement_.reset();
     driven_eye_ = 0;
     cancel_iso_clicks();

@@ -110,6 +110,12 @@ struct InputState {
 
     bool is_down(Key k) const { return down[static_cast<std::size_t>(k)]; }
     bool was_pressed(Key k) const { return pressed[static_cast<std::size_t>(k)]; }
+
+    // Lets go of the keys the window thinks are held (only Shift, Ctrl and Alt with modifiers_only), as if each had
+    // been released: the release of a key that went up while another window had the focus, or while the frame loop
+    // was not running (a zone load), never reaches key_down, which only key events change. A key still really held
+    // is down again with its next auto-repeat event.
+    void release_keys(bool modifiers_only);
 };
 
 // SDL3 window with a Vulkan surface. One per process.
@@ -132,6 +138,9 @@ public:
     // quits at once.
     void set_hold_close_requests(bool hold);
     bool take_close_request() { return std::exchange(close_requested_, false); }
+    // Forgets held Shift / Ctrl / Alt keys (InputState::release_keys): at the end of a load, whose key releases the
+    // window may have missed. Takes effect in the next poll_events.
+    void release_modifier_keys() { release_modifiers_ = true; }
     // Testing (app/input_script.h): a close request as the window manager sends it.
     void push_close_request();
     const InputState& input() const { return input_; }
@@ -258,6 +267,7 @@ private:
     MouseCapture capture_; // mouse look's hold on the system's cursor
     bool swap_buttons_ = false;
     bool hold_close_ = false, close_requested_ = false;
+    bool release_modifiers_ = false; // release_modifier_keys() asked, not yet done
     SDL_Gamepad* pad_ = nullptr;
     SDL_Joystick* virtual_pad_ = nullptr;       // attach_virtual_gamepad's
     std::deque<std::string> pushed_text_;         // push_text's strings, alive until poll() has read their events

@@ -242,6 +242,17 @@ void Window::push_close_request() {
     SDL_PushEvent(&ev);
 }
 
+void InputState::release_keys(bool modifiers_only) {
+    for (std::size_t c = 0; c < kKeyCodes; ++c) {
+        // Shift, Ctrl and Alt, left and right (DirectInput codes).
+        const bool modifier = c == 0x2a || c == 0x36 || c == 0x1d || c == 0x9d || c == 0x38 || c == 0xb8;
+        if (!key_down[c] || (modifiers_only && !modifier)) continue;
+        key_down[c] = false;
+        key_released[c] = true;
+        key_events.push_back({static_cast<std::uint8_t>(c), false, false});
+    }
+}
+
 bool Window::poll_events() {
     auto previous = input_.down;
     input_.mouse_dx = input_.mouse_dy = input_.wheel = 0.0f;
@@ -255,6 +266,7 @@ bool Window::poll_events() {
     pointer_.wheel = 0.0f;
     bool activity = false;
     bool focus_lost = false;
+    if (std::exchange(release_modifiers_, false)) input_.release_keys(true);
     auto key_event = [this](std::uint8_t code, bool down, bool repeat) {
         input_.key_events.push_back({code, down, repeat});
         if (down && !repeat && !input_.key_down[code]) input_.key_pressed[code] = true;
@@ -378,12 +390,12 @@ bool Window::poll_events() {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             focus_lost = true;
             // Keys released while unfocused never report: let them all go.
-            for (std::size_t c = 0; c < kKeyCodes; ++c)
-                if (input_.key_down[c]) {
-                    input_.key_down[c] = false;
-                    input_.key_released[c] = true;
-                    input_.key_events.push_back({static_cast<std::uint8_t>(c), false, false});
-                }
+            input_.release_keys(false);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            // Alt+Tab back, or a window that did not pump events for a while (a load): the release of a key that
+            // went up elsewhere did not come either. A key really held repeats and is down again.
+            input_.release_keys(false);
             break;
         default:
             break;
