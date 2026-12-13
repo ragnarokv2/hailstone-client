@@ -788,6 +788,17 @@ The experimental texture broker (docs/graphics.md "Shared GPU textures", docs/re
   - Settle (what -2 marks and how the buff window shows each): tracing the original's buff duration function and its callers.
 - **Buff caster ids** `player` (DoT stacking, the distance modifier of effect values) are taken from the server's buff
   packets. The original keeps only the ones its own landing prediction wrote.
+- **Commands to one of several pets.** `player`
+  - Unknown: that a server with several pets (NMS) handles OP_TargetMouse for a pet and the OP_PetCommands after it in
+    the order sent, so the command goes to the pet just targeted (the client's comments name Mob::GetActivePet and
+    Handle_OP_TargetMouse → ConfigurePetWindow; no server source was read for this), and that targeting a pet and then
+    the player's old target leaves the focus on the pet.
+  - Now: `GameConnection::pet_command_to` targets each chosen pet on the server alone, sends the command, then
+    targets the old focus and the old target again; it does not wait for the server's respawn of the focused pet.
+  - Settle: a live session with three pets (taunt on one, attack with all), or the server's handlers.
+  - Also unknown to the client: only the focused pet's target is sent (OP_PetHoTT), so the other pets' targets are not
+    shown, and the server's per-pet command states (OP_PetCommandState) only for the focused pet: the window shows the
+    toggle last sent to another pet.
 - **`/pet attack <spawn id>`.** `player`
   - Unknown: whether RoF2's cmd_pet (0x4e2150) takes a spawn id after an attack word; it is only known to take a name.
   - Now: Hailstone's extension: words that are all digits and the id of a spawn in the zone, other than you, are

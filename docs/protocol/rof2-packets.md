@@ -693,6 +693,7 @@ EQEmu server; the GUI client and `playprobe` as the second player.
 1. PetCommands:
    - Command (EQEmu PET_*): 0 health, 1 leader, 2 attack, 3 qattack, 4 follow, 5 guard, 6 sit (7 on, 8 off), 9 stop, 12 taunt (13/14), 15 hold (16/17), 18 ghold, 21 spell hold, 24 focus, 27 feign, 28 back off, 29 get lost, 31 regroup.
    - Target: attack / qattack, the current target if not yourself; leader, the target if it is an NPC; else 0.
+   - Several pets (Hailstone's extension, for a server that gives a player more than one pet; the NMS add-on's list): the server gives a command to its focused pet, the one the player last targeted, so the client's `GameConnection::pet_command_to` sends OP_TargetMouse for the pet and then the command, for each pet chosen, in the one ordered stream, then puts the focus and the target back (a target OP_TargetMouse alone, as before, when the pet is the focused one already). The player's own target is not changed on the client. An attack carries the player's target, if it is not one of the player's pets. Open: docs/unknowns.md "Commands to one of several pets".
    - `/pet target` (30) targets the pet locally and sends nothing. An attack without a target sends nothing. EQEmu ignores a command whose target is the pet itself.
 
 ### Skills and abilities (`net/ability_packets.h`, rules in `game/mechanics/abilities.{h,cpp}`, glue in `app/actions_ui.cpp`)

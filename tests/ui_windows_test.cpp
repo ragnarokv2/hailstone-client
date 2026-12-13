@@ -1385,7 +1385,7 @@ TEST_CASE("Unit Frame Manager: Pet presets and edits change the native Pet HUD a
     constexpr auto window = "###modern.PetInfoWindow";
     REQUIRE(ImGui::FindWindowByName(window));
     CHECK(r.run(R"lua(
-      return petHits['##pethp'] and petHits['##Pet2HPGauge'] and petHits['##PetBuff0']
+      return petHits['##pethp'] and petHits['##PetRow1_Gauge'] and petHits['##PetBuff0']
         and petText['Fixture Pet'] and petText['80%'] and petText['Other Pet'] and petTargetDrawn()
         and next(petCommands) ~= nil
     )lua") == "true");
@@ -1418,7 +1418,7 @@ TEST_CASE("Unit Frame Manager: Pet presets and edits change the native Pet HUD a
     CHECK(panel->Pos.x == doctest::Approx(120));
     CHECK(panel->Pos.y == doctest::Approx(210));
     CHECK(r.run(R"lua(
-      return petHits['##pethp'] and petHits['##Pet2HPGauge'] and petHits['##PetBuff0']
+      return petHits['##pethp'] and petHits['##PetRow1_Gauge'] and petHits['##PetBuff0']
         and petText['Fixture Pet'] and petText['80%'] and not petTargetDrawn()
         and petCommands['##Pet0_Button'][2] < petCommands['##Pet2_Button'][2]
     )lua") == "true");
@@ -1436,7 +1436,12 @@ TEST_CASE("Unit Frame Manager: Pet presets and edits change the native Pet HUD a
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
         r.frames(1);
     };
-    click_pet_bar("##Pet2HPGauge");
+    // Two pets listed: the window lists them (Pet2HPGauge's bar is not drawn). A click chooses a pet for the
+    // commands and changes no target; the child's own click (the Shift click) targets it.
+    CHECK(r.run("return petHits['##Pet2HPGauge'] == nil") == "true");
+    click_pet_bar("##PetRow1_Gauge");
+    CHECK(r.t.conn.target() != 22);
+    REQUIRE(r.run("return hs.UI.windows.ClickChild('PetInfoWindow', 'PetRow1_Gauge', 'left')") == "true");
     CHECK(r.t.conn.target() == 22);
     CHECK(r.run("return select(2, hs.UI.windows.ChildState('PetInfoWindow', 'PetHPGauge'))") == "false");
     click_pet_bar("##pethp");
@@ -4092,6 +4097,11 @@ TEST_CASE("Several pets (a server's plugin's list): the pet window's Pet 2 / Pet
     t.conn.set_window_pet(23);
     CHECK(t.conn.pet_window_extra_pets() == std::vector<std::uint32_t>{21, 22});
     t.conn.set_window_pet(21);
+
+    // The several-pets rows keep the server's order whichever pet is focused (the third is not here: no row).
+    CHECK(t.api->child_text("PetInfoWindow", "PetRow0_Gauge") == "Nuleketh");
+    CHECK(t.api->child_text("PetInfoWindow", "PetRow1_Gauge") == "Xyllor");
+    CHECK_FALSE(t.api->child_text("PetInfoWindow", "PetRow2_Gauge").has_value());
 
     // A click on a gauge targets the pet it shows.
     CHECK(t.api->click_child("PetInfoWindow", "Pet2HPGauge"));

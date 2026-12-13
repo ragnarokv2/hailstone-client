@@ -1389,6 +1389,7 @@ if(HAILSTONE_BUILD_TESTS)
     tests/descriptor_pool_book_test.cpp
     tests/input_script_test.cpp
     tests/input_state_release_test.cpp
+    tests/pet_command_to_test.cpp
     tests/texture_claims_test.cpp
     tests/zone_settle_test.cpp
     tests/work_budget_test.cpp

@@ -972,32 +972,82 @@ void GameConnection::pet_command(std::uint32_t command, std::uint32_t target) {
     send_zone(encode(c));
 }
 
-void GameConnection::pet_command_words(const std::string& args) {
-    // cmd_pet @0x4e2150.
-    auto parsed = game::parse_pet_command(args);
-    if (!parsed) return;
-    // The toggle words write the window's toggle bytes first and save them (without a pet too).
+void GameConnection::apply_pet_toggle_words(const game::ParsedPetCommand& parsed) {
+    // The toggle words write the window's toggle bytes and save them.
     auto set_toggle = [&](int index, bool on) {
         game::set_pet_toggle(pet_toggles_, index, on);
         if (pet_window_.saved) pet_window_.saved(index, on);
     };
-    switch (parsed->toggle) {
+    switch (parsed.toggle) {
     case game::PetToggleAction::None:
         break;
     case game::PetToggleAction::Flip:
-        set_toggle(parsed->toggle_index, !game::pet_toggle(pet_toggles_, parsed->toggle_index));
+        set_toggle(parsed.toggle_index, !game::pet_toggle(pet_toggles_, parsed.toggle_index));
         break;
     case game::PetToggleAction::On:
-        set_toggle(parsed->toggle_index, true);
+        set_toggle(parsed.toggle_index, true);
         break;
     case game::PetToggleAction::Off:
-        set_toggle(parsed->toggle_index, false);
+        set_toggle(parsed.toggle_index, false);
         break;
     case game::PetToggleAction::OnOff:
-        set_toggle(parsed->toggle_index, true);
-        set_toggle(parsed->toggle_index2, false);
+        set_toggle(parsed.toggle_index, true);
+        set_toggle(parsed.toggle_index2, false);
         break;
     }
+}
+
+void GameConnection::pet_command_to(const std::vector<std::uint32_t>& pets, const std::string& words) {
+    // Hailstone's extension for several pets (NMS): the server gives a command to its focused pet, the one the
+    // player last targeted (docs/protocol/rof2-packets.md "Pets"). Each pet is targeted on the server alone, then
+    // sent the command, in the one ordered stream; the focus and the target go back as they were. The player's own
+    // target (and so an attack's) is not changed here.
+    if (!in_zone_before_exit()) return;
+    auto parsed = game::parse_pet_command(words);
+    if (!parsed || parsed->command == kPetTarget || parsed->command == kPetNone || parsed->target_id != 0 ||
+        !parsed->named_target.empty())
+        return;
+    const auto mine = [&](std::uint32_t id) {
+        return id != 0 && world_.spawns.count(id) &&
+               std::any_of(pets_.list.begin(), pets_.list.end(), [&](const game::PetInfo& p) { return p.spawn_id == id; });
+    };
+    std::vector<std::uint32_t> chosen;
+    for (std::uint32_t id : pets)
+        if (mine(id) && std::find(chosen.begin(), chosen.end(), id) == chosen.end()) chosen.push_back(id);
+    if (chosen.empty()) return;
+    // What attack, qattack and who leader act on: the player's target, when it is another's (not a pet of theirs).
+    std::uint32_t target = 0;
+    const auto tit = world_.spawns.find(world_.target_id);
+    const bool other = tit != world_.spawns.end() && tit->second.id != world_.player_id && !mine(world_.target_id);
+    if (parsed->leader_target) {
+        if (other && tit->second.is_npc) target = world_.target_id;
+    } else if (parsed->command == kPetAttack || parsed->uses_target) {
+        if (!other) return; // an attack with no other target sends nothing
+        target = world_.target_id;
+    }
+    const std::uint32_t focus = pets_.focused, player_target = world_.target_id;
+    if (std::find(chosen.begin(), chosen.end(), focus) != chosen.end()) apply_pet_toggle_words(*parsed);
+    std::uint32_t at = 0; // the target the server has now
+    for (std::uint32_t id : chosen) {
+        send_zone(encode_target(false, id));
+        PetCommandPacket c;
+        c.command = parsed->command;
+        c.target = target;
+        send_zone(encode(c));
+        at = id;
+    }
+    if (mine(focus) && at != focus) {
+        send_zone(encode_target(false, focus));
+        at = focus;
+    }
+    if (at != player_target) send_zone(encode_target(false, player_target));
+}
+
+void GameConnection::pet_command_words(const std::string& args) {
+    // cmd_pet @0x4e2150.
+    auto parsed = game::parse_pet_command(args);
+    if (!parsed) return;
+    apply_pet_toggle_words(*parsed); // the toggle words write the window's toggle bytes first (without a pet too)
     std::uint32_t target = 0;
     auto tit = world_.spawns.find(world_.target_id);
     const game::Spawn* t = tit == world_.spawns.end() ? nullptr : &tit->second;
