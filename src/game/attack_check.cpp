@@ -109,4 +109,10 @@ bool allowed_to_attack(const AttackCheckInput& in) {
     return mech::allowed_to_attack(*me, target, in.spell, in.rules, q);
 }
 
+SightSegment can_see_segment(const glm::vec3& me, std::uint16_t my_race, const glm::vec3& target) {
+    glm::vec3 from = me;
+    if (my_race == 8 || my_race == 11 || my_race == 12) from.z += 1.0f;
+    return {from, target};
+}
+
 } // namespace hailstone::game
