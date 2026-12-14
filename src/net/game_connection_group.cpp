@@ -225,30 +225,34 @@ void GameConnection::record_auto_target_attack(const CombatDamage& damage) {
         const auto* spell = spell_table_->get(damage.spell_id);
         if (!spell || spell->beneficial()) return;
     }
-    if (std::find(xtarget_attackers_.begin(), xtarget_attackers_.end(), damage.source) == xtarget_attackers_.end())
-        xtarget_attackers_.push_back(damage.source);
-    if (world_.target_id == 0) {
-        auto_target_prefer_ = damage.source;
-        pending_auto_target_attackers_.push_back(damage.source);
-    }
+    // Newest last, whether or not a target is held: when the target dies the latest attacker is the one hitting next.
+    std::erase(xtarget_attackers_, damage.source);
+    xtarget_attackers_.push_back(damage.source);
+    if (world_.target_id == 0) pending_auto_target_attackers_.push_back(damage.source);
 }
 
 void GameConnection::forget_auto_target_attacker(std::uint32_t id) {
     std::erase(xtarget_attackers_, id);
     std::erase(pending_auto_target_attackers_, id);
-    if (auto_target_prefer_ == id) auto_target_prefer_ = 0;
 }
 
-std::uint32_t GameConnection::xtarget_attacker(std::uint32_t prefer) const {
-    std::uint32_t first = 0;
-    for (std::size_t i = 0; i < xtargets_.slots.size(); ++i) {
-        std::uint32_t id = xtargets_.slots[i].spawn_id;
-        if (xtarget_slot_hidden(static_cast<int>(i)) || !can_auto_target_attacker(id) ||
-            std::find(xtarget_attackers_.begin(), xtarget_attackers_.end(), id) == xtarget_attackers_.end()) continue;
-        if (id == prefer) return id;
-        if (!first) first = id;
+std::uint32_t GameConnection::xtarget_attacker() const {
+    // The listed NPC that hit the player most recently; with none, the closest listed NPC (an auto hater is engaged).
+    const auto listed = [this](std::uint32_t id) {
+        for (std::size_t i = 0; i < xtargets_.slots.size(); ++i)
+            if (xtargets_.slots[i].spawn_id == id && !xtarget_slot_hidden(static_cast<int>(i))) return true;
+        return false;
+    };
+    for (auto it = xtarget_attackers_.rbegin(); it != xtarget_attackers_.rend(); ++it)
+        if (can_auto_target_attacker(*it) && listed(*it)) return *it;
+    std::uint32_t closest = 0;
+    float best = std::numeric_limits<float>::infinity();
+    for (const auto& slot : xtargets_.slots) {
+        const std::uint32_t id = slot.spawn_id;
+        if (!can_auto_target_attacker(id) || !listed(id)) continue;
+        if (const float d = distance_to(id); d < best) best = d, closest = id;
     }
-    return first;
+    return closest;
 }
 
 void GameConnection::auto_target_tick() {
@@ -260,12 +264,8 @@ void GameConnection::auto_target_tick() {
     if (auto_target_xtarget_ && world_.target_id == 0 && in_zone_before_exit() && !pstatus_.dead) {
         const auto attacker = std::find_if(attackers.rbegin(), attackers.rend(),
                                           [this](std::uint32_t id) { return can_auto_target_attacker(id); });
-        if (attacker != attackers.rend()) {
-            target = *attacker;
-            auto_target_prefer_ = target;
-        } else if (target_lost) {
-            target = xtarget_attacker(auto_target_prefer_);
-        }
+        if (attacker != attackers.rend()) target = *attacker;
+        else if (target_lost) target = xtarget_attacker();
     }
     attackers.clear();
     if (target) set_target(target);
@@ -350,7 +350,6 @@ void GameConnection::reset_group_for_zone() {
     xtarget_attackers_.clear();
     pending_auto_target_attackers_.clear();
     auto_target_xtarget_due_ = false;
-    auto_target_prefer_ = 0;
     update_pet_presence();
 }
 

@@ -465,7 +465,7 @@ TEST_CASE("auto_target_xtarget: with no target, an attacking NPC becomes the tar
         c.update();
         CHECK(c.world().target_id == 0);
     }
-    // The target dies: the other attacker still on the list is taken; one only on the list (never hit) is not.
+    // The target dies: the listed NPC that hit last is taken; with no hitter, the closest listed one.
     {
         mq_test::World w("hailstone_auto_target_death_test");
         auto& c = *w.conn;
@@ -474,7 +474,7 @@ TEST_CASE("auto_target_xtarget: with no target, an attacking NPC becomes the tar
         c.receive_zone_packet_for_test(hit_on_me(10));
         c.receive_zone_packet_for_test(death_of(10));
         c.update();
-        CHECK(c.world().target_id == 0);
+        CHECK(c.world().target_id == 11); // listed, never hit: the closest engaged one
         A::world(c).target_id = 10; // (a stand-in target, so the next hit only records the attacker)
         c.receive_zone_packet_for_test(hit_on_me(11));
         A::world(c).target_id = 0;
@@ -541,6 +541,24 @@ TEST_CASE("auto_target_xtarget: a queued hit cannot select a replacement spawn w
         c.update();
         CHECK(c.world().target_id == attacker);
     }
+}
+
+TEST_CASE("auto_target_xtarget: the target dies and the attacker that hit last is next, not the top slot") {
+    mq_test::World w("hailstone_auto_target_recent_test");
+    auto& c = *w.conn;
+    w.add(14, "a_bat00", true, 3, {0, 0, 0});
+    w.add(15, "a_bat01", true, 3, {0, 0, 0});
+    c.receive_zone_packet_for_test(xtarget_slot(0, 10, "a_rat01"));
+    c.receive_zone_packet_for_test(xtarget_slot(1, 11, "Fippy_Darkpaw000"));
+    c.receive_zone_packet_for_test(xtarget_slot(2, 14, "a_bat00"));
+    c.receive_zone_packet_for_test(xtarget_slot(3, 15, "a_bat01"));
+    A::world(c).target_id = 14; // fighting 14 while the others hit: 11 hits first, 15 last, 10 never
+    c.receive_zone_packet_for_test(hit_on_me(15));
+    c.receive_zone_packet_for_test(hit_on_me(11));
+    c.receive_zone_packet_for_test(hit_on_me(15));
+    c.receive_zone_packet_for_test(death_of(14));
+    c.update();
+    CHECK(c.world().target_id == 15);
 }
 
 TEST_CASE("auto_target_xtarget: a still-present attacker is selected if the latest one despawns") {

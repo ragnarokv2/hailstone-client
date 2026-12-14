@@ -3925,9 +3925,8 @@ private:
     bool can_auto_target_attacker(std::uint32_t id) const;
     void record_auto_target_attack(const CombatDamage& damage);
     void forget_auto_target_attacker(std::uint32_t id);
-    // auto_target_xtarget: the attacker to target, `prefer` first when it qualifies, else the first in slot order;
-    // 0 none.
-    std::uint32_t xtarget_attacker(std::uint32_t prefer) const;
+    // auto_target_xtarget: the listed NPC that hit the player last, else the closest listed one; 0 none.
+    std::uint32_t xtarget_attacker() const;
     void guild_invite_tick(); // an unanswered guild invitation declines after kGuildInviteMs
     void handle_hailstone_guild(const HailstoneGuild& g);
     void handle_inspect_answer(const InspectAnswer& a);
@@ -4193,10 +4192,9 @@ private:
     bool attack_held_for_xtarget_ = false; // kept on at the target's death (attack_until_xtarget_clear)
     bool auto_target_xtarget_ = true;
     bool face_on_attack_ = true;
-    std::vector<std::uint32_t> xtarget_attackers_; // NPCs that attacked the player this zone
+    std::vector<std::uint32_t> xtarget_attackers_; // NPCs that attacked the player this zone, the latest last
     std::vector<std::uint32_t> pending_auto_target_attackers_; // attacks while untargeted since the last tick
     bool auto_target_xtarget_due_ = false;        // the current target died or despawned
-    std::uint32_t auto_target_prefer_ = 0;         // the latest attacker seen while no target was held
     std::int32_t pvp_rules_ = 0;
     std::int32_t spell_scribe_allowed_ = 0; // 0xddfd3c, OP_LogServer +0x18 (/spellscribe)
     bool spell_book_open_ = false;
