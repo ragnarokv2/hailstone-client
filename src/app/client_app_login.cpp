@@ -167,11 +167,11 @@ void ClientApp::note_listed_characters() {
     std::vector<SavedCharacter> list;
     std::string signature = char_view_.server_name;
     for (const auto& c : char_view_.characters) {
-        // The stock short names: the list is kept on disk and shown on the login screen, before any server names
-        // its classes (game/eq_names.h).
+        // The short names this server gives (game/eq_names.h): the list is kept on disk per server, so an extended
+        // class (a server's own, such as 17) keeps its name there.
         std::string classes;
         for (std::uint32_t id : c.classes)
-            if (id) classes += (classes.empty() ? "" : "/") + game::stock_class_short_name(id);
+            if (id) classes += (classes.empty() ? "" : "/") + game::class_short_name(id);
         list.push_back({c.name, char_view_.server_name, c.level, classes.empty() ? std::string("None") : classes});
         signature += "|" + c.name + ":" + std::to_string(c.level) + ":" + list.back().classes;
     }
@@ -1209,9 +1209,11 @@ void ClientApp::update_connection() {
                 e.name = c.name;
                 e.level = c.level;
                 e.race = c.race;
-                std::uint32_t mask = conn_->classes_mask(c.name);
-                for (std::uint32_t bit = 0; bit < 16; ++bit)
-                    if (mask & (1u << bit)) e.classes.push_back(bit + 1);
+                // Extension past RoF2: an extension-owned roster mask can carry additional player ids.
+                const std::uint32_t mask = conn_->classes_mask(c.name);
+                for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit)
+                    if ((mask & (1u << bit)) && (bit < 16 || game::is_extended_player_class(bit + 1)))
+                        e.classes.push_back(bit + 1);
                 if (e.classes.empty()) e.classes.push_back(c.class_);
                 e.zone = game::zone_long_name(c.zone);
                 if (e.zone.empty()) e.zone = "Zone " + std::to_string(c.zone);

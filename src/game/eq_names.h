@@ -34,8 +34,10 @@ std::uint32_t chat_class_color(std::uint32_t class_id);
 // Joins several classes for multiclass display: "Warrior / Cleric / Wizard".
 // Zero ids are skipped. With abbreviate, uses the short names: "WAR/CLR/WIZ".
 std::string class_list_name(std::span<const std::uint32_t> class_ids, bool abbreviate = false);
-// A class bit mask (bit c-1 = class c, classes 1..16 and new classes 17..19) as the multiclass display shows it:
-// "War/Clr/Wiz"; "" for none.
+// The stock player mask plus bits for the extended display classes named (set_class_name) or registered
+// (register_class) so far, up to class 32. Never used to change equip rules.
+std::uint32_t display_class_mask();
+// A class bit mask (bit c-1 = class c) as the multiclass display shows it: "War/Clr/Wiz"; "" for none.
 std::string class_mask_name(std::uint32_t mask);
 
 // ---- the server's class names (an extension past RoF2: sdk set_class_name, hailstone.set_class_name) ----
@@ -49,6 +51,8 @@ inline constexpr std::size_t kClassShortNameMax = 4;  // bytes
 // CC_Class_<name>_Button, text that goes to the server) rather than to the player.
 std::string stock_class_name(std::uint32_t class_id);
 std::string stock_class_short_name(std::uint32_t class_id);
+// An id above the stock player range that fits character select and does not name a stock NPC role.
+bool is_extended_player_class(std::uint32_t id);
 // Sets `owner`'s names for player class `class_id`: an empty one shows the stock name. Both empty takes `owner`'s
 // names for the class back. Refused (false, nothing changes) for a class outside 1-16, owner 0, a name longer than
 // kClassNameMax or a short name longer than kClassShortNameMax bytes, or a control character in either.

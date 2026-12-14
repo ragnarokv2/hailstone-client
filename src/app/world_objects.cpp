@@ -21,6 +21,7 @@
 #include "assets/model.h"
 #include "assets/model_points.h"
 #include "assets/pfs.h"
+#include "assets/texture_overrides.h"
 #include "assets/zone.h"
 #include "assets/zone_flora.h"
 #include "core/game_dir.h"
@@ -198,7 +199,32 @@ void WorldObjects::resolve_model(const std::string& base, ModelSource& out, bool
         if (!mesh)
             if (auto mds = read(stem + ".mds")) decode(*mds, true, base);
     };
-    if (zone_) {
+    // Use the shared item library for both pack overrides and the equipment archive fallback. Dropped items: the
+    // equipment archives' IT<n> models. Other names: CDisplay::CreateActor's one actor definition table also holds
+    // the GlobalLoad archives' other actors (global_obj.s3d's POKTELE500).
+    const auto load_item = [&] {
+        if (!items_) return;
+        std::uint32_t n = item_number(base);
+        const auto held = n ? items_->item_mesh(n) : nullptr;
+        const auto actor = n ? std::nullopt : items_->actor_mesh(base);
+        if (const auto* item = actor ? &*actor : held.get()) {
+            owned = to_mesh(item->mesh);
+            owned->front_ccw = item->eqg; // EQG triangles wind the other way
+            mesh = &*owned;
+            points = item->points; // an EQG item's .pts and .prt (CharacterLibrary::item_mesh)
+            prt_emitters = item->emitters;
+            node_emitters = item->mesh.emitters;
+            auto lib = items_;
+            const auto source = owned->materials.empty() ? nullptr : owned->materials.front().item_archive;
+            qualify("characters");
+            read = [lib, source](std::string_view file) {
+                return lib->read_file(file, source ? *source : std::string_view{});
+            };
+        }
+    };
+    // Explicit pack IT names win even when a zone has a stock actor of the same name (including a missile).
+    if (const auto n = item_number(base); n != 0 && assets::texture_overrides().find_item_model(n)) load_item();
+    if (!mesh && zone_) {
         // EQSwitch::PostInit creates "<name>_ACTORDEF" (classic object
         // archives); EQG zones name their models "<name>.mod".
         for (const std::string& key : {base + "_ACTORDEF", base, base + ".MOD"}) {
@@ -245,27 +271,8 @@ void WorldObjects::resolve_model(const std::string& base, ModelSource& out, bool
             }
         }
     }
-    if (!mesh && items_) {
-        // Dropped items: the equipment archives' IT<n> models. Other names: CDisplay::CreateActor's one actor
-        // definition table also holds the GlobalLoad archives' other actors (global_obj.s3d's POKTELE500).
-        std::uint32_t n = item_number(base);
-        const auto held = n ? items_->item_mesh(n) : nullptr;
-        const auto actor = n ? std::nullopt : items_->actor_mesh(base);
-        if (const auto* item = actor ? &*actor : held.get()) {
-            owned = to_mesh(item->mesh);
-            owned->front_ccw = item->eqg; // EQG triangles wind the other way
-            mesh = &*owned;
-            points = item->points; // an EQG item's .pts and .prt (CharacterLibrary::item_mesh)
-            prt_emitters = item->emitters;
-            node_emitters = item->mesh.emitters;
-            auto lib = items_;
-            const auto source = owned->materials.empty() ? nullptr : owned->materials.front().item_archive;
-            qualify("characters");
-            read = [lib, source](std::string_view file) {
-                return lib->read_file(file, source ? *source : std::string_view{});
-            };
-        }
-    }
+    // Dropped items and missiles without a pack override keep the stock archive search order.
+    if (!mesh) load_item();
     if (!mesh) {
         // Models the original loads on demand: Resources/OnDemandResources.txt
         // (tradeskill containers such as IT10804 in tradeskill_objects.eqg).

@@ -200,11 +200,12 @@ void StatsUi::draw(net::GameConnection& conn, const ClassColors& class_colors) {
     ImGui::SameLine();
     const std::uint8_t own_class = sheet.shown_class ? sheet.shown_class : sheet.class_id; // a new class's own
     ui::text_with_rgb(game::class_name(own_class).c_str(), class_colors.color(own_class));
-    if (sheet.class_mask) {
+    if (const auto mask = sheet.class_mask & game::display_class_mask()) {
         ImGui::TextDisabled("classes:");
         bool shown_class = false;
-        for (std::uint32_t c = 1; c <= 16; ++c) {
-            if ((sheet.class_mask & (1u << (c - 1))) == 0) continue;
+        for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit) {
+            if ((mask & (1u << bit)) == 0) continue;
+            const auto c = bit + 1;
             if (shown_class) {
                 ImGui::SameLine();
                 ImGui::TextDisabled("/");
@@ -292,13 +293,15 @@ void StatsUi::draw(net::GameConnection& conn, const ClassColors& class_colors) {
             ImGui::TableSetupColumn("Value");
             ImGui::TableSetupColumn("Cap");
             ImGui::TableHeadersRow();
-            for (std::uint32_t k = 0; k < 78; ++k) {
+            for (std::uint32_t k = 0; k < static_cast<std::uint32_t>(game::mechanics::kSkills); ++k) {
                 std::int32_t value = ch.adjusted_skill(k);
                 std::int32_t cap = ch.skill_cap(sheet.level, sheet.class_id, static_cast<std::int32_t>(k));
+                if (k > 77) cap = cap ? cap : value; // a server's skill past 77 has no SkillCaps.txt row
                 if (value == 0 && cap == 0) continue;
+                if (k > 77 && value <= 0) continue; // 0xFFFFFFFF: the server gives the character no such skill
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                std::string name = conn.strings().format(skill_name_eqstr(k), {});
+                std::string name = conn.skill_name(k);
                 ImGui::TextUnformatted(name.empty() ? std::to_string(k).c_str() : name.c_str());
                 ImGui::TableSetColumnIndex(1);
                 ImGui::Text("%d", value);

@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "assets/character.h"
+#include "assets/gltf_mesh.h"
 #include "assets/item_model_hooks.h"
 #include "assets/texture_overrides.h"
 #include "game/appearance.h"
@@ -981,4 +982,62 @@ TEST_CASE("character libraries: dressing real models on a worker while the main 
     next->model("HUM");
     worker.join();
     CHECK(textures > 0);
+}
+
+TEST_CASE("item GLBs use the selected pack and rebuild when it changes") {
+    const auto previous = texture_overrides().folder();
+    struct Restore {
+        std::filesystem::path path;
+        ~Restore() { texture_overrides().set_folder(path); }
+    } restore{previous};
+    test::ScratchDir scratch("item_glb");
+    const auto dir = scratch.path() / "models" / "items";
+    std::filesystem::create_directories(dir);
+    Mesh triangle;
+    triangle.vertices.resize(3);
+    triangle.vertices[1].position = {1.0f, 0.0f, 0.0f};
+    triangle.vertices[2].position = {0.0f, 0.0f, 1.0f};
+    triangle.indices = {0, 1, 2};
+    triangle.materials.resize(1);
+    triangle.parts.push_back({0, 3, 0});
+    auto write = [&](const char* name, const std::vector<std::byte>& bytes) {
+        std::ofstream out(dir / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        REQUIRE(out.good());
+    };
+    write("IT1000000123.GLB", write_glb(triangle));
+    write("it90010.glb", write_glb(triangle)); // ordinary IT range, as used on a projectile
+    write("it1000000124.glb", {std::byte{0}});
+    write("it1000000125.glb", write_glb(triangle, 123));
+    write("it0123.glb", write_glb(triangle));
+    std::ofstream(dir / "held_pitch.txt") << "90010 90\n63 90\n1000000123 -181\n";
+    std::filesystem::create_directories(scratch.path() / "m2");
+    std::ofstream(scratch.path() / "m2/ranged_launch.txt") << "90001 90010 1000000009 # local shot\n"
+                                                            "90002 90010 12\n"
+                                                            "90003 90010 1000000009 extra\n";
+    texture_overrides().set_folder({});
+    CharacterLibrary lib;
+    CHECK_FALSE(lib.item_mesh(1000000123u));
+    texture_overrides().set_folder(scratch.path());
+    CHECK(lib.has_item(1000000123u));
+    CHECK(lib.has_item(90010u));
+    CHECK(texture_overrides().held_item_pitch(90010u) == 90);
+    CHECK(texture_overrides().held_item_pitch(63u) == 0);
+    CHECK(texture_overrides().held_item_pitch(1000000123u) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90001, 90010) == 1000000009u);
+    CHECK(texture_overrides().ranged_launch_effect(90001, 63) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90002, 90010) == 0);
+    CHECK(texture_overrides().ranged_launch_effect(90003, 90010) == 0);
+    CHECK(lib.item_mesh(90010u));
+    const auto item = lib.item_mesh(1000000123u);
+    REQUIRE(item);
+    CHECK(item->mesh.indices.size() == 3);
+    CHECK(item->mesh.vertices[1].weights[0] == 1.0f);
+    CHECK_FALSE(lib.item_mesh(1000000124u));
+    CHECK_FALSE(lib.item_mesh(1000000125u));
+    CHECK_FALSE(texture_overrides().find_item_model(123));
+    texture_overrides().set_folder({});
+    CHECK_FALSE(lib.item_mesh(1000000123u));
+    CHECK(texture_overrides().ranged_launch_effect(90001, 90010) == 0);
+    CHECK(texture_overrides().held_item_pitch(90010u) == 0);
 }

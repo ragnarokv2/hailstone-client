@@ -1112,6 +1112,34 @@ attachment that is not one of a kit's slots (AttachSelectKit's: 20 head, 34 ches
 breath, 23 to 25 special 1 to 3) stands at the feet, and its pitch and roll are not used: the written line's comment
 says so.
 
+### Authored particle recipes
+
+Extension past RoF2: a spell kit's `*_m2model` may name a loose `.hfx` file directly under the pack's `m2/`
+folder. The same kit attachment, offsets, sounds and spell-stage bindings apply as for M2. For this file the
+recipe itself sets the duration; a flight or state kit loops until the projectile or buff ends.
+
+One particle per line; blank lines and `#` comments are allowed:
+
+```text
+# blend texture delay life x y z vx vy vz width end_width length r g b a
+glow flash.png 0.15 0.08 0 0 0 0 0 0 2 0.4 0 1 0.65 0.2 1
+```
+
+Time is in seconds; positions and velocities use the kit's forward, left and up axes. Each billboard interpolates
+its width and fades out. `alpha` blends normally, `add` blends additively, `glow` also contributes a light in
+modern lighting, and `streak` lies along the kit's forward axis with a positive length (zero for the others).
+RGBA channels are 0?1. Textures are loose PNG basenames in the same folder. Recipes are limited to 16 KiB,
+64 rows, and 5 seconds each for delay and lifetime. A missing or malformed recipe is ignored.
+
+### Confirmed ammo launches
+
+Extension past RoF2: an optional `m2/ranged_launch.txt` in the selected pack lists one
+`weapon-IT projectile-IT effect-ID` tuple per row, in decimal without the `IT` prefix. A `#` starts a comment.
+The effect ID is a pack-only `[effect]` number (1,000,000,000 or above). Put its flash on a cast weapon point
+and its WAV in the cast kit of its landing look. The client plays these once at the visible launch of a
+server-reported ammo missile (type 27) when the local range slot's IDFile and that missile both match.
+No rule, no cue; the stock protocol, animation, and projectile flight are unchanged.
+
 ### Where the models stand
 
 Each model stands at its point, turned with the spawn's heading (not with the point's bone), the stage's offset,

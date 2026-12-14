@@ -350,6 +350,8 @@ void usage() {
         "  --no-zone-fog      viewer: no fog bank past the zone's edge (--lighting modern; display.zone_fog)\n"
         "  --tree-detail PCT  viewer: replacement models' levels of detail reach PCT %% as far (display.tree_detail)\n"
         "  --view-distance X  with --lighting modern: draw X times further than the original, into haze (2.5)\n"
+        "  --preview-item IT<n>     offline viewer: item model from three angles\n"
+        "  --preview-missile IT<n>  offline viewer: one simulated ammo projectile using the live object renderer\n"
         "  --model A,B,...    model viewer: classic character models by code (HUM) or race (r:RACE[:GENDER]);\n"
         "                     --anim CODE (default P01), --anim-time T, --size S, --heading H (0..512),\n"
         "                     --upper-anim CODE (played by the upper body's bone group over --anim),\n"
@@ -806,6 +808,10 @@ Options parse_args(int argc, char** argv) {
                 if (!part) throw std::runtime_error("--batch-part takes K/N, 1 <= K <= N <= 64 (2/4: the second of four)");
                 o.batch.part = part->first;
                 o.batch.parts = part->second;
+            } else if (arg("--preview-item") || arg("--preview-missile")) {
+                o.model.projectile = arg("--preview-missile");
+                need(1);
+                o.model.preview_item = argv[++i];
             } else if (arg("--model")) {
                 need(1);
                 std::string list = argv[++i];
@@ -870,7 +876,7 @@ Options parse_args(int argc, char** argv) {
     }
     hailstone::app::resolve_login_launch(o.login_launch, o.user, o.password, o.account,
                                        !o.zone.empty() || o.ui_demo.has_value() || !o.model.codes.empty() ||
-                                           !o.batch.jobs.empty());
+                                           !o.model.preview_item.empty() || !o.batch.jobs.empty());
     return o;
 }
 
@@ -917,8 +923,8 @@ int main(int argc, char** argv) {
         }
         // The log goes to logs/hailstone.log too (the viewers' to logs/viewer.log, so a run of one never pushes the
         // client's last logs out).
-        const bool viewer =
-            !opts.zone.empty() || opts.ui_demo || !opts.model.codes.empty() || !opts.batch.jobs.empty();
+        const bool viewer = !opts.zone.empty() || opts.ui_demo || !opts.model.codes.empty() ||
+                            !opts.model.preview_item.empty() || !opts.batch.jobs.empty();
         const std::filesystem::path log_path = viewer ? platform::logs_dir() / "viewer.log" : platform::log_file();
         if (!log::open_file(log_path)) log::warn("could not create {}", log_path.string());
         log_written = log::file_path();
@@ -985,7 +991,7 @@ int main(int argc, char** argv) {
             b.heading = opts.model.heading;
             return app::run_model_batch(b);
         }
-        if (!opts.model.codes.empty()) {
+        if (!opts.model.codes.empty() || !opts.model.preview_item.empty()) {
             auto m = opts.model;
             m.game_dir = opts.game_dir;
             m.classic_dir = opts.classic_dir;

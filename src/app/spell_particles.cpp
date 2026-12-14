@@ -308,6 +308,10 @@ void SpellParticles::missile_effect(const net::GameConnection& conn, const game:
         particles_.create(r);
 }
 
+void SpellParticles::ranged_launch(const net::GameConnection& conn, std::uint32_t source, std::uint32_t effect) {
+    if (source_density_for(conn, source, 0) > 0.0f) start_extra(conn, 0, effect, 2, source, 0);
+}
+
 void SpellParticles::end_missile(std::uint32_t serial) {
     particles_.stop_actor(kMissileActorBit | serial);
     for (ExtraEffect& e : extra_)

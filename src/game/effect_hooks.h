@@ -56,6 +56,7 @@ struct EffectLayer {
     std::uint8_t wrap = 0; // triangles only: its texture repeats, 1 across and 2 up and down; 0 clamped
     std::vector<EffectQuad> quads;
     std::vector<EffectVertex> triangles; // three corners a triangle; a layer has quads or triangles, not both
+    std::optional<bool> glow; // explicit lighting choice for authored layers; nullopt: existing heuristic
 };
 
 // The spawn's spell points in the world this frame, in assets/model_points.h kSpellPointNames' order (default,

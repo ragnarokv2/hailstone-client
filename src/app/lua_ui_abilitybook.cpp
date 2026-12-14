@@ -207,8 +207,9 @@ std::optional<Entry> aa_entry(const net::GameConnection& c, const game::AltAbili
     e.description = c.aa_description(a);
     // AltAbility_IsClassAllowed: bit (1 << class). An NMS multiclass server sends 0xFFFFFFF for every AA one of
     // the player's classes may use (zone/aa.cpp), so there each counts as every class's (docs/unknowns.md).
-    e.classes = (a.classes >> 1) & 0xffffu;
-    if (e.classes == 0xffffu) e.classes = 0;
+    const auto class_mask = game::display_class_mask();
+    e.classes = (a.classes >> 1) & class_mask;
+    if (e.classes == class_mask) e.classes = 0;
     e.level = a.level_req;
     e.rank = a.rank;
     e.max_rank = a.max_rank;
@@ -498,10 +499,11 @@ int AbilityBookState(lua_State* L) {
     auto& st = state();
     lua_createtable(L, 0, 2);
     lua_newtable(L);
-    const std::uint32_t mask = h.conn ? h.conn->player_class_mask() : 0;
+    const std::uint32_t mask = h.conn ? h.conn->player_class_mask() & game::display_class_mask() : 0;
     int n = 0;
-    for (std::uint32_t c = 1; c <= 16; ++c) {
-        if (!(mask & (1u << (c - 1)))) continue;
+    for (std::uint32_t bit = 0; bit < 32 && (mask >> bit) != 0; ++bit) {
+        if (!(mask & (1u << bit))) continue;
+        const auto c = bit + 1;
         lua_createtable(L, 0, 2);
         lua_pushinteger(L, c);
         lua_setfield(L, -2, "id");

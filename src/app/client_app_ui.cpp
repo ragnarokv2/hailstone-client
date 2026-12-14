@@ -237,7 +237,22 @@ void ClientApp::draw_ui(float fps, const AbilityView& ability) {
             // deity and start zone lists all come from these.
             if (const auto& data = conn_->char_create_data()) {
                 for (const auto& c : data->combos) {
-                    if (!net::char_create_allowed(c, conn_->world_expansions()) || !game::is_playable_race(c.race)) continue;
+                    const bool extended = game::is_extended_player_class(c.class_);
+                    if (c.class_ > 16 && !extended) continue;
+                    if (!net::char_create_allowed(c, conn_->world_expansions()) || !game::is_playable_race(c.race)) {
+                        if (extended)
+                            log::info("create: class {} race {} not offered: expansions {:#x} needed, {:#x} owned, playable {}", c.class_,
+                                      c.race, c.expansion_required, conn_->world_expansions(), game::is_playable_race(c.race));
+                        continue;
+                    }
+                    if (extended) {
+                        if (!net::default_char_create(*data, c, 0)) {
+                            log::info("create: class {} race {} not offered: the world sent no allocation {}", c.class_, c.race,
+                                      c.allocation_index);
+                            continue;
+                        }
+                        create_view_.extended_classes = true;
+                    }
                     ui::CreateOption o{c.race, c.class_, c.deity, c.zone, {}, {}};
                     for (const auto& a : data->allocations)
                         if (a.index == c.allocation_index) o.base = a.base, o.points = a.points;
@@ -260,7 +275,7 @@ void ClientApp::draw_ui(float fps, const AbilityView& ability) {
         if (screen_ != Screen::Create) break;
         // The user interface's stock character creation (app/lua_ui_login.cpp) stands in for the client's own when its
         // script runs: it sends the name for approval itself (UiHost::char_create_submit) or goes back.
-        if (ui_api_ && ui_api_->replaces("CharacterCreation")) break;
+        if (!create_view_.extended_classes && ui_api_ && ui_api_->replaces("CharacterCreation")) break;
         // OP_RandomNameGenerator's answer goes in the name.
         if (auto random = conn_->take_random_name()) {
             create_view_.name = *random;

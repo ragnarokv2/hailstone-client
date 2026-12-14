@@ -707,7 +707,7 @@ compiled plugin does. Each part needs the same capability as in a compiled plugi
 | `hailstone.hooks{ nameplate = function(spawn, text) ... end }` | a Lua-only hook (`extend`); see "The nameplate hook" below |
 | `set_active(on)`, `set_flag(name, on)` | the switches: `wide_item_links`, `items_any_class`, `hide_any_class`, `aa_any_level`, `aa_train_all`, `augment_classes`, `research_classes`, `focus_classes`, `backstab_either_hand`, `solo_adventure`, `block_fast_camp` (`extend`) |
 | `set_player_classes(mask)`, `set_character_classes(name, mask)`, `set_pet_list{{spawn =, class =}}`, `set_vitals{max_hp =, ...}` | what the server knows (`extend`) |
-| `set_class_name(class_id, name [, short_name])` | the server's name and short name for a player class (1-16); see "Class names from Lua" below (`extend`) |
+| `set_class_name(class_id, name [, short_name])` | the server's name and short name for a stock or extended player class; see "Class names from Lua" below (`extend`) |
 | `register_class(class_id, name, short_name, like)` | a new player class (17-19) whose rules are stock class `like`'s (1-16); see "New classes" below (`extend`) |
 | `on_packet(stream, direction, opcode, fn)` | `fn(opcode, data)` for each such packet (`'world'` / `'zone'`, `'in'` / `'out'`, opcode 0 all): `true` drops it, a string replaces its data. At most 256 a script (each call adds one until the script ends; an error past them). Use `string.pack` / `string.unpack` for layouts (`packets`) |
 | `send_packet(stream, opcode, data)` | a packet to the server (`packets`) |
@@ -1241,7 +1241,7 @@ The `set_flag` rules:
 
 | Rule | Switch (where named) |
 |---|---|
-| wide item links (8-digit ids) | |
+| force wide item links (8 hex digits per ID), even for IDs that fit a stock link | |
 | every item usable (only the server checks) | |
 | Hide for every class | |
 | alternate abilities from level 1 | |
@@ -1257,6 +1257,8 @@ The `set_flag` rules:
 - `backstab_either_hand` is for a server whose backstab uses the better hand.
 - `solo_adventure` is for a server that takes solo adventures: stock EQEmu drops such a request unanswered, so without
   it the client stops the request with its own line.
+- Item links automatically use the wide form when an item or augment ID exceeds the stock limit of 20 bits.
+  The force-wide switch also uses it for ordinary IDs. Stock-size links stay unchanged without the switch.
 - Clients older than a switch ignore it.
 - `block_fast_camp` (`HAILSTONE_FLAG_BLOCK_CLIENT_FAST_CAMP`) applies while the extension is active. It leaves the saved player
   preference in place. A camp that started under the restriction keeps its countdown if the extension stops.
@@ -1265,7 +1267,7 @@ The `set_flag` rules:
 #### Class names
 
 `set_class_name(host, class_id, name, short_name)` is an extension past RoF2 that changes only what the player reads:
-class ids, checks, packets and everything sent to the server keep the stock classes. Needs `extend`; added later in
+it does not change a class id or unlock it. Needs `extend`; added later in
 ABI 3, so test `HAILSTONE_HOST_HAS(host, set_class_name)` first. Lua:
 `hailstone.set_class_name(class_id, name [, short_name])`.
 
@@ -1280,7 +1282,7 @@ ABI 3, so test `HAILSTONE_HOST_HAS(host, set_class_name)` first. Lua:
   stock name and the server's, long or short. A `/who` word is matched against the stock names first.
 - **Input.** An empty name or short name (NULL in C, nil in Lua) shows the stock one; both empty take the caller's
   names back. A name is at most 32 bytes and a short name at most 4 (UTF-8 bytes), with no control characters. Longer
-  input, or a class id outside 1-16, is refused, not cut: nothing changes, and a compiled plugin gets a log line (the
+  input, class zero, ids above 255, or stock NPC and guildmaster ids are refused, not cut: nothing changes, and a compiled plugin gets a log line (the
   first time), a script an error.
 - **Lifetime.** The names belong to their setter. They go when it unloads or stops, loses `extend`, or the session
   leaves the server. Character select on the same server keeps them while their owner runs (naming classes there needs
@@ -1319,6 +1321,20 @@ a stock server nothing registers and nothing changes. Needs `extend`; added late
 - **Searches.** A spawn search and a `/who` class word take the new class's name and short name.
 - **Input and lifetime.** As `set_class_name`'s (a name 1 to 32 bytes, a short name 0 to 4; empty shows the name).
   `like_class` 0 takes the caller's class back. Registering or taking back a class rebuilds the character sheet.
+
+#### Creating an extended class
+
+The incoming world's `OP_CharacterCreateRequest` tables are authoritative. A permitted extra row selects the
+dynamic screen even with the fixed stock XML layout. It names an actual race, class, deity, start city, expansion
+mask and allocation index supplied by the provider. If the server does not offer such rows, do not add them unless
+the plugin has a verified per-session offer and an explicit copy of the server's valid combos. Registering a name
+alone adds no create choice. Both `OP_ApproveName` and `OP_CharacterCreate` keep the chosen class id.
+Character select displays the id the server reports; it never infers an extended class from a Bard entry.
+Presentation class masks include registered extended bits; fixed stock gameplay tables are not resized.
+
+For original icon PNGs in plugin UI packs, use `hs.UI.assets.InterfaceImage("icons/name.png")`; `ui_icon` is
+still a stock atlas lookup. See the [SDK and pack example](examples/gunslinger/README.md) for a full registration
+checklist.
 
 #### What else a plugin can do
 

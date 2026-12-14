@@ -70,7 +70,7 @@ public:
     const Texture* game_file(std::string_view relative);
     // A picture file of the disk (PNG, JPEG, BMP, TGA, DDS: the pre-game screens' pictures, app/screen_pictures.h);
     // null when it cannot be read or decoded. A few stay loaded; older ones are let go (VkContext::retire).
-    const Texture* picture(const std::filesystem::path& file);
+    const Texture* picture(const std::filesystem::path& file, bool keep = false); // keep: not among the few big pictures dropped
     // A caller-approved UI package raster, sharing the bounded art LRU. The
     // resolver owns scope checks; changed size/mtime refreshes a replaced file.
     const Texture* interface_file(const std::filesystem::path& file);

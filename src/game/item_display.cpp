@@ -233,6 +233,7 @@ constexpr std::uint32_t kClassAbbr[16] = {3065, 3066, 3067, 3069, 3068, 3070, 30
 // A class's abbreviation (by bit): the string table's, or the server's short name for it (game/eq_names.h).
 std::string class_abbr(const ItemDisplayContext& ctx, int bit) {
     if (auto own = class_name_override(static_cast<std::uint32_t>(bit + 1), true)) return *own;
+    if (bit >= static_cast<int>(std::size(kClassAbbr))) return class_short_name(static_cast<std::uint32_t>(bit + 1));
     return str(ctx, kClassAbbr[bit]);
 }
 // The slot names by slot (0xa02238; 0x9ebaf8 maps the position to the slot, itself).
@@ -705,23 +706,24 @@ ItemDisplay build_item_display(const net::Item& item, const ItemDisplayContext& 
     info(d.measured[0]);
     info(d.measured[1]);
 
-    // "Class: ..." (not for scrolls, item type 20): 8 on the first line, the rest on a second; "ALL" for all 16.
+    // "Class: ..." (not for scrolls): 8 on the first line; ALL when all currently supported class bits are set.
     if (item.item_type != 20) {
         TwoLines t;
         t.a = str(ctx, 0xbf8);
         std::string rich_first, rich_second;
-        const auto class_mask = item.classes & 0xffffu;
-        const bool rich = ctx.class_color && class_mask != 0 && class_mask != 0xffffu;
+        const auto display_mask = display_class_mask();
+        const auto class_mask = item.classes & display_mask;
+        const bool rich = ctx.class_color && class_mask != 0 && class_mask != display_mask;
         if (rich) rich_first = escape_stml(t.a);
-        for (int k = 0; k < 16; ++k)
-            if (item.classes & (1u << k)) {
+        for (int k = 0; k < 32 && (class_mask >> k) != 0; ++k)
+            if (class_mask & (1u << k)) {
                 auto name = class_abbr(ctx, k);
                 (t.count < 8 ? t.a : t.b) += name + " ";
                 if (rich) (t.count < 8 ? rich_first : rich_second) += class_stml(ctx, k, name) + " ";
                 ++t.count;
             }
         if (t.count == 0) t.a += str(ctx, 0x4c0);
-        else if (t.count >= 16) t.a = str(ctx, 0xbf8) + "  " + str(ctx, 0x3395), t.b.clear();
+        else if (class_mask == display_mask) t.a = str(ctx, 0xbf8) + "  " + str(ctx, 0x3395), t.b.clear();
         d.measured[3] = t.a, d.measured[4] = t.b;
         info(std::move(t.a), kWhite, std::move(rich_first));
         if (!t.b.empty()) info(std::move(t.b), kWhite, std::move(rich_second));

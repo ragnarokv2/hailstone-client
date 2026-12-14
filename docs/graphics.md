@@ -2786,6 +2786,26 @@ the game's mesh, so where a player can walk does not change.
     the camera's position of the frame before. A banded draw is not merged into the untextured shadow casters.
   - `display.tree_detail` (Options, Tree Detail Distance, 50 to 200 %) scales every band's distances.
 
+#### Item models in a texture pack
+
+An extension past RoF2: put IT-numbered binary glTFs directly in
+`PACK/models/items/it<number>.glb` (positive decimal IDFile number, no leading zero). The chosen pack's item
+mesh comes before other extension sources and the original game archives; unreadable or zone-specific files fall
+back. The same mesh supplies held equipment, ground items, item preview, and projectile actors that name the IT number.
+It does not change the equipment or projectile ID sent by the server or replace inventory atlas icons. The pack index is rebuilt when the
+texture pack is set again. With no such files the old item path applies.
+
+Use the glTF frame above and put the grip at the origin; it uses the existing item attachment points and winding,
+not a new weapon skeleton. To adjust a pack model only while it is held, set `<IT number> <pitch degrees>`
+in `models/items/held_pitch.txt`; positive pitch turns its +X toward ?Z around the grip's +Y. Only mapped
+pack models in a weapon hand use this setting; the standalone mesh, shields and stock gear are untouched.
+The client reads external base-color images and its matching pack material maps where
+supported by the renderer; it does not promise full glTF metallic/roughness shading on held gear. Reserve the
+IT numbers with the server and select its pack only for that server to avoid replacing an unrelated item with the
+same ID. See the [worked pack example](examples/gunslinger/README.md). The offline viewer's `--preview-item IT<number>`
+shows a three-angle item turnaround, and `--preview-missile IT<number>` draws an ammo projectile after advancing the
+normal missile simulation. Neither connects to a world.
+
 ### Generated trees
 
 Hailstone Texture Studio's "Generated trees" regrows a classic zone's trees (`texpack/trees.h`) as model overrides

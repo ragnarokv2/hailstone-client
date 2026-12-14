@@ -198,6 +198,8 @@ struct MissileWorld {
     // HitActor's contact attempt, not damage or an impact stage. SPA 76's moving-area contacts print text only.
     std::function<void(const Missile&, const MissileSpawn& target)> contact;
     std::function<void(const Missile&)> spell_hit; // spell 859's nearby local IWasHit, no network request
+    // Presentation-only observer: once, when the server's projectile becomes visible.
+    std::function<void(const Missile&)> launched;
 };
 
 // CDisplay::CreateActor's scale for an IT model (1.5 for IT66 / IT69 / IT73 and BBBOARD, 1.3 for IT74; in

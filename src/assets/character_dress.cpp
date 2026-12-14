@@ -881,6 +881,12 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         const float held_scale = model.held_scale;
         const glm::mat4 sized = glm::scale(glm::mat4(1.0f), glm::vec3(held_scale));
         to_model = to_model * sized;
+        // Extension past RoF2: a pack can correct its mesh's grip frame without turning its ground/preview model.
+        // Bow, shield and other stock models keep their existing attachment transforms.
+        const int pitch = slot == game::kSlotHead || shield ? 0 : texture_overrides().held_item_pitch(number);
+        const glm::mat4 grip = pitch == 0 ? glm::mat4(1.0f)
+            : glm::rotate(glm::mat4(1.0f), glm::radians(static_cast<float>(pitch)), glm::vec3(0, 1, 0));
+        to_model *= grip;
         auto vbase = static_cast<std::uint32_t>(mesh.vertices.size());
         auto mbase = static_cast<std::uint32_t>(mesh.materials.size());
         // An extension's item whose parts move: a binding for each of its bones, from this bone through to_model
@@ -953,7 +959,7 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         const std::uint32_t hand = slot == game::kSlotHead ? 0u : number;
         for (const auto& e : held->emitters)
             if (const ModelPoint* p = find_point(held->points, e.point)) {
-                mesh.emitters.push_back({bone, sized * point_matrix(*p), e, "IT" + std::to_string(number)});
+                mesh.emitters.push_back({bone, sized * grip * point_matrix(*p), e, "IT" + std::to_string(number)});
                 mesh.emitters.back().held_item = hand;
                 mesh.emitters.back().secondary = slot == game::kSlotSecondary;
             }
@@ -967,7 +973,7 @@ void CharacterLibrary::attach_items(const CharacterModel& model, const game::App
         // An extension's glows: in the item's own space, which is the frame of the bone it is held by, as for its
         // emitters above.
         for (const ItemGlow& g : held->glows)
-            mesh.glows.push_back({bone, glm::translate(glm::mat4(1.0f), g.position * held_scale) * glm::mat4(g.turn),
+            mesh.glows.push_back({bone, grip * glm::translate(glm::mat4(1.0f), g.position * held_scale) * glm::mat4(g.turn),
                                   hand, g.model, g.scale * held_scale, g.own, false, slot == game::kSlotSecondary});
     }
 }

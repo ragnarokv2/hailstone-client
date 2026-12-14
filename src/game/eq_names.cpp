@@ -6,6 +6,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -95,13 +96,22 @@ static_assert(kStockPlayerClasses == std::size(kClasses) && kExtraClassFirst == 
 struct ClassNameOverrides {
     std::mutex mutex;
     std::array<std::vector<ClassNameOverride>, std::size(kClasses)> classes;
+    // Names of extended display classes past the stock 16 (set_class_name; the gunslinger pack's), by class id.
+    std::unordered_map<std::uint32_t, std::vector<ClassNameOverride>> ext;
+    std::atomic<std::uint32_t> mask{0xffffu};
     std::array<std::vector<ExtraClassEntry>, kExtraClasses> extra;
     std::atomic<bool> any{false}, any_extra{false};
     std::atomic<std::uint64_t> revision{1};
 
     void changed() { // under the lock
         auto has = [](const auto& v) { return !v.empty(); };
-        any.store(std::any_of(classes.begin(), classes.end(), has), std::memory_order_release);
+        std::uint32_t bits = 0xffffu;
+        for (const auto& slot : ext)
+            if (slot.first <= 32) bits |= 1u << (slot.first - 1);
+        for (std::uint32_t c = kExtraClassFirst; c <= kExtraClassLast; ++c)
+            if (!extra[c - kExtraClassFirst].empty()) bits |= 1u << (c - 1);
+        mask.store(bits, std::memory_order_release);
+        any.store(std::any_of(classes.begin(), classes.end(), has) || !ext.empty(), std::memory_order_release);
         any_extra.store(std::any_of(extra.begin(), extra.end(), has), std::memory_order_release);
         revision.fetch_add(1, std::memory_order_acq_rel);
     }
@@ -127,13 +137,16 @@ std::optional<ExtraClassEntry> extra_of(std::uint32_t class_id) {
 // be empty.
 std::optional<std::pair<std::string, std::string>> override_of(std::uint32_t class_id) {
     if (is_extra_id(class_id)) {
-        auto e = extra_of(class_id);
-        if (!e) return std::nullopt;
-        return std::pair{std::move(e->name), std::move(e->short_name)};
+        if (auto e = extra_of(class_id)) return std::pair{std::move(e->name), std::move(e->short_name)};
     }
     ClassNameOverrides& o = overrides();
-    if (!o.any.load(std::memory_order_acquire) || class_id < 1 || class_id > std::size(kClasses)) return std::nullopt;
+    if (!o.any.load(std::memory_order_acquire) || class_id < 1) return std::nullopt;
     std::lock_guard lock(o.mutex);
+    if (class_id > std::size(kClasses)) { // an extended display class's name (set_class_name)
+        const auto it = o.ext.find(class_id);
+        if (it == o.ext.end()) return std::nullopt;
+        return std::pair{it->second.back().name, it->second.back().short_name};
+    }
     const auto& owners = o.classes[class_id - 1];
     if (owners.empty()) return std::nullopt;
     return std::pair{owners.back().name, owners.back().short_name};
@@ -191,11 +204,8 @@ std::uint32_t chat_class_color(std::uint32_t class_id) {
 }
 
 std::string class_short_name(std::uint32_t class_id) {
-    if (class_id >= 1 && class_id <= std::size(kClasses)) {
-        if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
-        return std::string(kClasses[class_id - 1].abbrev);
-    }
-    if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second); // a new class's
+    if (auto o = override_of(class_id); o && !o->second.empty()) return std::move(o->second);
+    if (class_id >= 1 && class_id <= std::size(kClasses)) return std::string(kClasses[class_id - 1].abbrev);
     return class_name(class_id);
 }
 
@@ -244,16 +254,24 @@ bool is_player_class(std::uint32_t class_id) {
     return (class_id >= 1 && class_id <= kStockPlayerClasses) || extra_class_like(class_id) != 0;
 }
 
+bool is_extended_player_class(std::uint32_t id) {
+    // Extension past RoF2: player ids still have to fit the roster's class byte.
+    return id > std::size(kClasses) && id <= 255 && !(id >= kGmClassFirst && id <= kGmClassLast) &&
+           std::none_of(std::begin(kNpcClasses), std::end(kNpcClasses), [id](const auto& p) { return p.first == id; });
+}
+
 bool set_class_name_override(std::uint64_t owner, std::uint32_t class_id, std::string_view name,
                              std::string_view short_name) {
-    if (owner == 0 || class_id < 1 || class_id > std::size(kClasses) || name.size() > kClassNameMax ||
-        short_name.size() > kClassShortNameMax || !printable(name) || !printable(short_name))
+    if (owner == 0 || class_id == 0 || (class_id > std::size(kClasses) && !is_extended_player_class(class_id)) ||
+        name.size() > kClassNameMax || short_name.size() > kClassShortNameMax || !printable(name) ||
+        !printable(short_name))
         return false;
     ClassNameOverrides& o = overrides();
     std::lock_guard lock(o.mutex);
-    auto& owners = o.classes[class_id - 1];
+    auto& owners = class_id > std::size(kClasses) ? o.ext[class_id] : o.classes[class_id - 1];
     std::erase_if(owners, [owner](const ClassNameOverride& e) { return e.owner == owner; });
     if (!name.empty() || !short_name.empty()) owners.push_back({owner, std::string(name), std::string(short_name)});
+    if (class_id > std::size(kClasses) && owners.empty()) o.ext.erase(class_id);
     o.changed();
     return true;
 }
@@ -265,6 +283,9 @@ void clear_class_name_overrides(std::uint64_t owner) {
     bool erased = false;
     for (auto& owners : o.classes)
         erased |= std::erase_if(owners, [owner](const ClassNameOverride& e) { return e.owner == owner; }) > 0;
+    for (auto& slot : o.ext)
+        erased |= std::erase_if(slot.second, [owner](const ClassNameOverride& e) { return e.owner == owner; }) > 0;
+    std::erase_if(o.ext, [](const auto& slot) { return slot.second.empty(); });
     for (auto& owners : o.extra)
         erased |= std::erase_if(owners, [owner](const ExtraClassEntry& e) { return e.owner == owner; }) > 0;
     if (erased) o.changed();
@@ -275,6 +296,7 @@ void clear_class_name_overrides() {
     if (!o.any.load(std::memory_order_acquire) && !o.any_extra.load(std::memory_order_acquire)) return;
     std::lock_guard lock(o.mutex);
     for (auto& owners : o.classes) owners.clear();
+    o.ext.clear();
     for (auto& owners : o.extra) owners.clear();
     o.changed();
 }
@@ -299,12 +321,14 @@ std::string class_list_name(std::span<const std::uint32_t> class_ids, bool abbre
     return out.empty() ? std::string("None") : out;
 }
 
+std::uint32_t display_class_mask() { return overrides().mask.load(std::memory_order_acquire); }
+
 std::string class_mask_name(std::uint32_t mask) {
+    mask &= display_class_mask(); // a class past the stock 16 shows only where one was named or registered
     std::string out;
-    for (std::size_t c = 0; c < kExtraClassLast; ++c) {
+    for (std::uint32_t c = 0; c < 32 && (mask >> c) != 0; ++c) {
         if (!((mask >> c) & 1u)) continue;
-        if (c >= kStockPlayerClasses && !extra_class_like(static_cast<std::uint32_t>(c + 1))) continue; // unregistered
-        const std::string short_name = class_short_name(static_cast<std::uint32_t>(c + 1));
+        const std::string short_name = class_short_name(c + 1);
         std::string_view a = short_name; // "WAR" -> "War"
         if (!out.empty()) out += '/';
         out += a.substr(0, 1);

@@ -23,6 +23,7 @@
 #include "net/ability_packets.h"
 #include "net/door_packets.h"
 #include "net/game_connection.h"
+#include "core/server_string_ids.h"
 #include "net/packet_io.h"
 #include "net/task_packets.h"
 #include "net/training_packets.h"
@@ -408,7 +409,7 @@ bool GameConnection::handle_profile_progression(Op op, const AppPacket& p) {
                 if (update->index >= 32 || update->value > 100) return true;
                 if (profile_->languages.size() <= update->index) profile_->languages.resize(update->index + 1);
                 profile_->languages[update->index] = static_cast<std::uint8_t>(update->value);
-            } else if (update->index < 78 && update->index < profile_->skills.size()) {
+            } else if (update->index < profile_->skills.size()) {
                 profile_->skills[update->index] = static_cast<std::uint32_t>(update->value);
             }
         }
@@ -519,7 +520,7 @@ std::int32_t GameConnection::skill_value(std::uint32_t skill) const {
 
 std::string GameConnection::skill_name(std::uint32_t skill) const {
     // CSkillMgr::GetNameToken → StringTable::getString.
-    return strings_.format(game::mechanics::skill_name_eqstr(skill), {});
+    return strings_.skill_name(skill, game::mechanics::skill_name_eqstr(skill));
 }
 
 // ---------------------------------------------------------------- alternate advancement
@@ -530,8 +531,12 @@ std::string GameConnection::aa_name(const game::AltAbility& a) const {
 
 std::string GameConnection::aa_display_name(const game::AltAbility& a) const {
     std::string name = aa_name(a);
-    if (name.empty() && a.activated() && spell_table_)
-        if (const game::SpellData* s = spell_table_->get(static_cast<std::uint32_t>(a.spell))) name = s->name;
+    if (name.empty() && a.activated() && spell_table_) {
+        const auto id = static_cast<std::uint32_t>(a.spell);
+        name = strings_.db_string(id, core::kSpellNameOverlayType);
+        if (name.empty())
+            if (const auto* spell = spell_table_->get(id)) name = spell->name;
+    }
     if (name.empty()) name = std::format("Ability {}", a.group);
     return name;
 }
@@ -723,13 +728,24 @@ game::TraineeView GameConnection::trainee() const {
     v.skill = [this](std::uint32_t s) { return skill_value(s); };
     v.language = [this](std::uint32_t l) { return skill_value(100 + l); };
     std::uint8_t cls = v.class_id;
-    v.class_cap = [this, cls](std::uint32_t s) { return s < 100 ? tables().skill_caps.cap(cls, s, 100) : 0; };
-    v.min_level = [this, cls](std::uint32_t s) { return tables().skill_caps.min_level(s, cls); };
+    // Extension past RoF2: a skill past the game's 0..77 (skill 78 and up) that its SkillCaps.txt has no row for is
+    // trained at the cap the guildmaster sends (OP_GMTraining); the server enforces the rest. RoF2 has no such skill.
+    const auto server_skill = [this, cls](std::uint32_t s) {
+        return s > 77 && s < 100 && tables().skill_caps.cap(cls, s, 100) == 0;
+    };
+    v.class_cap = [this, cls, server_skill](std::uint32_t s) {
+        if (server_skill(s)) return training_ ? static_cast<std::int32_t>(training_->skill_caps[s]) : 0;
+        return s < 100 ? tables().skill_caps.cap(cls, s, 100) : 0;
+    };
+    v.min_level = [this, cls, server_skill](std::uint32_t s) {
+        if (server_skill(s)) return training_ && training_->skill_caps[s] > 0 ? 1 : 0;
+        return tables().skill_caps.min_level(s, cls);
+    };
     // PcClient::AtSkillLimit → GetPcSkillLimit @0x584be0 (game/training.h): the skill cap at the player's level
     // with its items, AAs and buffs, the tradeskill 200 cap and the specialization limits.
     std::int32_t level = v.level;
-    v.at_skill_limit = [this, cls, level](std::uint32_t s) {
-        if (s >= 100) return false;
+    v.at_skill_limit = [this, cls, level, server_skill](std::uint32_t s) {
+        if (s >= 100 || server_skill(s)) return false;
         game::mechanics::LiveState live;
         live.leadership = leadership_bonuses();
         live.trophy_effects = game::mechanics::active_trophy_effect_slots(trophy_tribute_, guild_.guild_id);

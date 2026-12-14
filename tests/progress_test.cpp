@@ -839,3 +839,28 @@ TEST_CASE("tasks: GetElementDescription's templates") {
     e.description = "talk to Guard Gehnus";
     CHECK(game::element_description(e, s, {}) == "talk to Guard Gehnus");
 }
+
+TEST_CASE("training: a skill past 77 is offered at the guildmaster's cap (the trainee's server-skill hooks)") {
+    game::TraineeView who;
+    who.race = 1;
+    who.class_id = 9;
+    who.level = 5;
+    who.practice_points = 2;
+    std::array<std::int32_t, 100> skills{};
+    skills[78] = 3;
+    std::array<std::uint32_t, 100> caps{};
+    caps[78] = 40;
+    who.skill = [&](std::uint32_t s) { return skills[s]; };
+    who.language = [](std::uint32_t) { return 0; };
+    // GameConnection::trainee for a skill the game's SkillCaps.txt has no row for.
+    who.class_cap = [&](std::uint32_t s) { return static_cast<std::int32_t>(caps[s]); };
+    who.min_level = [&](std::uint32_t s) { return caps[s] > 0 ? 1 : 0; };
+    who.at_skill_limit = [](std::uint32_t) { return false; };
+    std::array<std::uint8_t, 32> langs{};
+    auto rows = game::training_rows(who, caps, langs);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].kind == 78);
+    CHECK_FALSE(game::check_train(who, rows[0]).has_value());
+    skills[78] = 40;
+    CHECK(game::check_train(who, rows[0])->id == 12931); // at the cap the guildmaster teaches
+}

@@ -1,10 +1,14 @@
 #include "game/eq_strings.h"
 
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
 #include <string_view>
 
 #include "core/game_dir.h"
+#include "core/log.h"
+#include "game/eq_names.h"
+#include "core/server_string_ids.h"
 
 namespace hailstone::game {
 
@@ -28,6 +32,7 @@ std::uint64_t db_key(std::uint32_t id, std::uint32_t type) { return (static_cast
 } // namespace
 
 void EqStrings::load(const GameDir& game) {
+    db_.clear(); // A sparse overlay must not leave names behind when removed or when the server changes.
     if (auto data = game.read("eqstr_us.txt")) {
         for_each_line(*data, [&](std::string_view line) {
             std::size_t space = line.find(' ');
@@ -49,6 +54,67 @@ void EqStrings::load(const GameDir& game) {
             db_[db_key(id, type)] = std::string(line.substr(b + 1, c == std::string_view::npos ? std::string_view::npos : c - b - 1));
         });
     }
+
+    // Extension past RoF2: sparse display text in the selected server's assets, not replacement game tables.
+    const auto decimal = [](std::string_view s, std::uint32_t& n) {
+        if (s.empty()) return false;
+        const auto result = std::from_chars(s.data(), s.data() + s.size(), n);
+        return result.ec == std::errc{} && result.ptr == s.data() + s.size();
+    };
+    const auto load_extra = [&](std::string_view file, bool names_only, std::uint32_t name_type = core::kSpellNameOverlayType) {
+        if (!game.from_overlay(file)) return;
+        const auto path = game.find(file);
+        if (!path) return;
+        if (auto data = read_file(*path, 256u << 10)) {
+            const auto before = db_.size();
+            for_each_line(*data, [&](std::string_view row) {
+                const auto split = row.find('^');
+                std::uint32_t id = 0, type = name_type;
+                if (split == std::string_view::npos || !decimal(row.substr(0, split), id) ||
+                    (id == 0 && name_type != core::kSkillNameOverlayType)) return; // skill 0 is a skill
+
+                row.remove_prefix(split + 1);
+                if (!names_only) {
+                    const auto separator = row.find('^');
+                    if (separator == std::string_view::npos || !decimal(row.substr(0, separator), type) ||
+                        type == core::kSpellNameOverlayType || type == core::kSkillNameOverlayType) return;
+                    row.remove_prefix(separator + 1);
+                }
+                row = row.substr(0, row.find('^'));
+                if (!row.empty()) db_[db_key(id, type)] = std::string(row);
+            });
+            if (name_type == core::kSkillNameOverlayType)
+                log::info("{}: read {} skill names from {}", file, db_.size() - before, path->string());
+        }
+    };
+    load_extra("dbstr_extra.txt", false);
+    load_extra("spell_names.txt", true);
+    // Extension past RoF2: a server names a skill the game has no name for (or renames one), `skill^name` rows.
+    load_extra("skill_names.txt", true, core::kSkillNameOverlayType);
+    // The same for the classes: `id^Name^Short` rows (display only; stock ids unchanged without the file).
+    constexpr std::uint64_t kClassFileOwner = 0x4841494c434c4153ull;
+    game::clear_class_name_overrides(kClassFileOwner);
+    if (game.from_overlay("class_names.txt"))
+        if (const auto path = game.find("class_names.txt"))
+            if (auto data = read_file(*path, 64u << 10)) {
+                int named = 0;
+                for_each_line(*data, [&](std::string_view row) {
+                    std::uint32_t id = 0;
+                    const auto a = row.find('^');
+                    if (a == std::string_view::npos || !decimal(row.substr(0, a), id)) return;
+                    row.remove_prefix(a + 1);
+                    const auto b = row.find('^');
+                    const auto name = row.substr(0, b);
+                    const auto abbrev = b == std::string_view::npos ? std::string_view{} : row.substr(b + 1, row.find('^', b + 1) - b - 1);
+                    named += set_class_name_override(kClassFileOwner, id, name, abbrev);
+                });
+                log::info("class_names.txt: named {} classes from {}", named, path->string());
+            }
+}
+
+std::string EqStrings::skill_name(std::uint32_t skill, std::uint32_t eqstr) const {
+    if (auto it = db_.find(db_key(skill, core::kSkillNameOverlayType)); it != db_.end()) return it->second;
+    return format(eqstr, {});
 }
 
 std::string EqStrings::db_string(std::uint32_t id, std::uint32_t type) const {

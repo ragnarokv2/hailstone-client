@@ -130,8 +130,8 @@ std::uint32_t item_link_hash(const ItemLinkHashInput& in);
 // required level the highest, size the item's, AC/HP/mana summed.
 ItemLinkHashInput item_link_hash_input(const net::Item& item);
 
-// Builds a link tag (with both \x12) for an item, in the wide (NMS) or stock
-// form, with hash 0 (no item data).
+// Builds a link tag (with both \x12), with hash 0 (no item data). Use the wide form when requested
+// or when an id cannot fit the stock form; never truncate an id.
 std::string make_item_link(std::uint32_t item_id, std::string_view name, bool wide);
 // The link the original builds for an item it has: its augments' ids and the
 // hash of ItemBase_CalcItemLinkHash.

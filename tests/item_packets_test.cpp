@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -734,4 +735,60 @@ TEST_CASE("item links: the item display's icon links only without a BenefitFlag 
     CHECK(game::benefit_flag_max(it) == 0);
     it.item_class = 2;
     CHECK(game::display_icon_links(it));
+}
+
+
+TEST_CASE("large database item IDs survive inventory, item display and both link writers") {
+    constexpr std::uint32_t high = 9100001;
+    constexpr std::uint32_t low = high & 0xfffffu;
+    HandItem fixture;
+    fixture.id = high;
+    fixture.idfile = "IT90001";
+    fixture.name = "Test Ranged Item";
+    std::vector<std::uint8_t> bytes;
+    append_u32(bytes, 1);
+    append(bytes, serialize(fixture));
+    auto items = decode_char_inventory(raw_packet(Op::CharInventory, bytes));
+    REQUIRE(items);
+    game::Inventory inv;
+    inv.load(std::move(*items));
+    const auto* held = inv.at(ItemSlot::possessions(static_cast<std::int16_t>(fixture.main)));
+    REQUIRE(held);
+    CHECK(held->id == high);
+    CHECK(held->id_file == "IT90001");
+
+    ui::ItemWindowsState displays;
+    auto ordinary = *held;
+    ordinary.id = low;
+    ui::show_item_info(displays, ordinary);
+    ui::show_item_info(displays, *held);
+    REQUIRE(displays.info.size() == 2);
+    CHECK(displays.info[0].id == low);
+    CHECK(displays.info[1].id == high);
+    const auto tooltip = ui::item_info_lines(displays.info[1], {}, {}, {}, true);
+    CHECK(std::any_of(tooltip.begin(), tooltip.end(), [](const auto& line) {
+        return line.find("9100001") != std::string::npos;
+    }));
+
+    for (const auto& tag : {game::make_item_link(*held, false), game::make_item_link(high, held->name, false)}) {
+        const auto link = game::parse_item_link(std::string_view(tag).substr(1, tag.size() - 2));
+        REQUIRE(link);
+        CHECK(link->wide);
+        CHECK(link->item_id == high);
+        const auto click = decode_item_link_click(encode(link->click_request()));
+        REQUIRE(click);
+        CHECK(click->item_id == high);
+    }
+    const auto stock = game::split_links(game::make_item_link(ordinary, false));
+    REQUIRE(stock.size() == 1);
+    REQUIRE(stock[0].link);
+    CHECK_FALSE(stock[0].link->wide);
+
+    ordinary.contents.push_back({0, *held});
+    const auto augmented = game::split_links(game::make_item_link(ordinary, false));
+    REQUIRE(augmented.size() == 1);
+    REQUIRE(augmented[0].link);
+    CHECK(augmented[0].link->wide);
+    CHECK(augmented[0].link->item_id == low);
+    CHECK(augmented[0].link->augments[0] == high);
 }

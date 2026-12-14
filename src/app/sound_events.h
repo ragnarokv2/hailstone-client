@@ -64,6 +64,7 @@ public:
     // The extensions' sounds playing at a place this frame (the missile looks' loops, SpellParticles::flying_sounds):
     // each loops there; one no longer given fades out.
     void set_placed_loops(const std::vector<game::PlacedStageSound>& sounds);
+    void ranged_launch(const game::Spawn& source, std::uint32_t effect);
     void reset(); // zone change
     // Hailstone (/debug_m2_creature_change sound): sound kind `kind` (game::SoundKind) of spawn `s` now, where it is:
     // `sound` when given (a look's creature sound), else with `eq` its EQ race's own, else as it plays in game (its

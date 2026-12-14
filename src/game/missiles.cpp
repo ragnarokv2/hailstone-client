@@ -279,6 +279,7 @@ void process_missile(Missile& m, std::uint32_t now, const MissileWorld& world) {
     m.last_step = now;
     m.last_aim = now;
     if (stage != 0 && world.effect) world.effect(m, stage);
+    if (world.launched) world.launched(m);
 }
 
 void missile_ai(Missile& m, std::uint32_t now, const MissileWorld& world) {
