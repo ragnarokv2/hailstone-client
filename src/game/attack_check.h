@@ -15,6 +15,8 @@
 #include <functional>
 #include <string>
 
+#include <glm/vec3.hpp>
+
 #include "game/mechanics/attack_rules.h"
 
 namespace hailstone::game {
@@ -37,5 +39,14 @@ struct AttackCheckInput {
 
 // AllowedToAttack(target, spell) with the local player as `self`.
 bool allowed_to_attack(const AttackCheckInput& in);
+
+// The segment PlayerBase::CanSee (FUN_008d0520 -> FUN_008d0300 @0x8d0300) tests against the zone for "You can't hit
+// them from here" (CanIHit's eqstr 123): from the caster's position (z + 1 for races 8, 11 and 12) to the target's
+// position, both as the spawns' own coordinates. Not from the camera's eye to a point above the drawn feet: a large
+// target on a platform is hit by the stock client but its eye-to-feet line ran through the platform's rim.
+struct SightSegment {
+    glm::vec3 from, to;
+};
+SightSegment can_see_segment(const glm::vec3& me, std::uint16_t my_race, const glm::vec3& target);
 
 } // namespace hailstone::game

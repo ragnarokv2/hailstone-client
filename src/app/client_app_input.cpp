@@ -2,6 +2,7 @@
 
 #include "app/client_app_internal.h"
 #include "app/lua_ui_menu.h"
+#include "game/attack_check.h"
 #include "game/mechanics/abilities.h"
 #include "game/boats.h"
 #include "game/slash_commands.h"
@@ -605,7 +606,14 @@ AbilityView ClientApp::ability_view() const {
         : feet_ + glm::vec3(0, 0, floor_offset_);
     v.heading = game::yaw_to_heading(local_body_movement_ ? local_body_yaw_ : yaw_);
     v.velocity = local_body_movement_ ? local_body_movement_->controller().body.velocity : last_velocity_;
-    if (auto seen = can_see_spawn(conn_->world().target_id)) v.can_see_target = *seen;
+    // CanIHit's own sight line (game::can_see_segment), not can_see_spawn's eye-to-drawn-feet one for scripts.
+    const auto& world = conn_->world();
+    const game::Spawn* me = world.player();
+    auto target = world.spawns.find(world.target_id);
+    if (collision_ && me && target != world.spawns.end()) {
+        const auto seg = game::can_see_segment(v.position, me->race, target->second.position);
+        v.can_see_target = collision_->line_of_sight(seg.from, seg.to);
+    }
     return v;
 }
 
