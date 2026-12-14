@@ -205,7 +205,7 @@ int run_model_viewer(const ModelViewerOptions& opts) {
     float preview_extent = 1.0f;
     if (!opts.preview_item.empty()) {
         const auto number = game::item_model_number(opts.preview_item);
-        const auto item = number ? library->item_mesh(number) : std::nullopt;
+        const auto item = number ? library->item_mesh(number) : nullptr;
         if (!item || item->mesh.vertices.empty()) throw std::runtime_error("preview IT model is missing");
         glm::vec3 lo(item->mesh.vertices.front().position), hi = lo;
         for (const auto& v : item->mesh.vertices) {
@@ -623,7 +623,10 @@ int run_model_viewer(const ModelViewerOptions& opts) {
         if (opts.modern) vk.set_ao_view(camera.ao_view(width, height, view.far_plane));
         glm::mat4 vp = render::jittered(plain_proj, vk.projection_jitter()) * camera.view();
         if (zone_renderer) zone_renderer->draw(*f, vp, camera.position, view, t);
-        if (projectile) projectile->draw(*f, vp, camera.position, view);
+        if (projectile) {
+            projectile->draw(*f, vp, camera.position, view, render::ObjectPhase::Opaque);
+            projectile->draw(*f, vp, camera.position, view, render::ObjectPhase::Translucent);
+        }
         if (opts.modern)
             actors.draw_prepared(*f, vp, camera.position, view);
         else

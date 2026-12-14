@@ -4491,6 +4491,7 @@ TEST_CASE("M2: a shared skeleton (.skel): its sequences, bones and attachments, 
     CHECK(read_m2(bytes, &why, read)->animation_error.find("its own parent") != std::string::npos);
     files[40] = std::vector<std::byte>(6);
     CHECK(read_m2(bytes, &why, read)->animation_error.find("skeleton:") != std::string::npos);
+}
 
 TEST_CASE("authored spell effects play a second flash at 150 ms and emit light only while visible") {
     using namespace hailstone::game;

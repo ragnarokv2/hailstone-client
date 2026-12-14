@@ -328,6 +328,7 @@ TEST_CASE("new classes: /who shows and takes a new class's name") {
     CHECK(game::who_class_text(strings, 17, 60) == "Spellblade");
     CHECK(game::parse_who_args("spellb", ctx, strings).class_ == 17);
     CHECK(game::parse_who_args("war", ctx, strings).class_ == 1); // the stock names first, as before
+}
 
 TEST_CASE("extended class names are scoped without changing stock identities") {
     Clean clean;
