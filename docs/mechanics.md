@@ -2680,8 +2680,8 @@ Gamepad, on by default):
 
 - With no target, an NPC that attacks the player becomes the target, even with no extended target slots. This
   uses `OP_Damage` and includes missed swings and known detrimental spells that land for zero damage.
-- When the target dies or despawns, an attacker in a visible extended target slot can take its place (the last
-  attacker seen while untargeted first, otherwise in slot order).
+- When the target dies or despawns, the visible extended target slot NPC that hit the player most recently (also
+  while another target was held) takes its place; with none, the closest listed NPC.
 - Players' pets, corpses and untargetable spawns are skipped.
 - Clearing the target by hand holds until the next attack. Nothing is picked while dead.
 
