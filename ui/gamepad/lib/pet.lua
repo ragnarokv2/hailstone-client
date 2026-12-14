@@ -3,7 +3,15 @@
 --   P.visible() -> shown, name    whether the window shows this frame (the stock PetInfoWindow and the Pet tile;
 --                                 call it once a frame), and the pet's name (nil: no pet)
 --   P.HINTS                       the pad hints for the stock parts
---   P.status(x0, width, name) -> y         the pet's HP, its target and the other pets, from the cursor down
+--   P.status(x0, width, name) -> y         the pet's HP, its target and the other pets, from the cursor down; on a
+--                                 server with several pets (NMS), two or more, it lists them all instead (the
+--                                 server's order: name, class, health, target for the focused pet); Y targets one.
+--                                 Only P.window() (which sets `routing`) also lets A choose a pet (else A targets it) and adds a scope
+--                                 row, so the command buttons go to the chosen pet alone or to all of them,
+--                                 whichever pet is focused or targeted (GameConnection::pet_command_to); a plugin's
+--                                 window calling these pieces gets the rows and the stock buttons, and does its own
+--                                 commanding. A toggle button's ON is then the focused pet's, or what this window
+--                                 last sent the chosen one.
 --   P.commands(x0, y, width, name, settled) -> y   the stock command buttons under a "Commands" heading
 --   P.buffs(rx0, y0, x1, y1)      the pet's buffs: icon, name, time left
 --   P.window()                    the pack's window: status and commands on the left, buffs on the right; RB
@@ -39,6 +47,76 @@ end
 
 local was = { shown = false, pet = false }
 
+-- The several pets (PetRow<N>_Gauge / _Target: the server's list of pets whose spawns are here, in its order).
+local ROW_IDS, TARGET_IDS = { "PetRow0_Gauge", "PetRow1_Gauge", "PetRow2_Gauge" },
+  { "PetRow0_Target", "PetRow1_Target", "PetRow2_Target" }
+local TOGGLE = { sit = true, stop = true, regroup = true, taunt = true, hold = true, ghold = true, focus = true,
+  spellhold = true }
+local rows, nRows = {}, 0
+local choice, scopeAll = 0, false -- the chosen row, and whether the buttons go to all pets
+local routing = false -- P.window is drawing: the command buttons go to the chosen pet or all
+local known = {} -- the toggles last sent to a pet that is not the focused one: known[name][word]
+
+local function readRows()
+  nRows = 0
+  for i, id in ipairs(ROW_IDS) do
+    if API.windows.ChildShown(PW, id) == true then
+      local frac, name = API.windows.ChildGauge(PW, id)
+      if frac then
+        nRows = nRows + 1
+        local _, focused, class = API.windows.ChildState(PW, id)
+        local r = rows[nRows] or {}
+        rows[nRows] = r
+        r.id, r.index, r.fraction, r.name, r.focused, r.class = id, i - 1, frac, name, focused == true, class
+        r.target = nil
+        if API.windows.ChildShown(PW, TARGET_IDS[i]) == true then
+          local _, tname = API.windows.ChildGauge(PW, TARGET_IDS[i])
+          if tname and tname ~= "" then r.target = tname end
+        end
+      end
+    end
+  end
+  local found = false
+  for n = 1, nRows do found = found or rows[n].index == choice end
+  if not found and nRows > 0 then choice = rows[1].index end
+  return nRows >= 2
+end
+
+local function chosenRow()
+  for n = 1, nRows do
+    if rows[n].index == choice then return rows[n] end
+  end
+end
+
+-- Whether a toggle shows ON for what the commands go to: the focused pet's (`stock`), or what was last sent here.
+local function scopedLit(word, stock)
+  if scopeAll then return stock == true end
+  local r = chosenRow()
+  if not r or r.focused then return stock == true end
+  return known[r.name] ~= nil and known[r.name][word] == true
+end
+
+-- A command button's press with several pets. A toggle word goes as "<word> on" / "<word> off" (the state the button
+-- is not showing), so every pet it goes to ends the same; follow and guard have no such words.
+local function sendMulti(label, stock)
+  local word = string.lower(label)
+  if word == "none" or word == "target" then return end
+  if scopeAll and word == "get lost" then return end -- dismisses a pet: not for all of them at once
+  local base = word
+  if TOGGLE[word] then
+    local on = not scopedLit(word, stock)
+    word = word .. (on and " on" or " off")
+    for n = 1, nRows do
+      local r = rows[n]
+      if scopeAll or r.index == choice then
+        known[r.name] = known[r.name] or {}
+        known[r.name][base] = on
+      end
+    end
+  end
+  API.windows.ClickChild(PW, scopeAll and "PetRows" or ROW_IDS[choice + 1], "cmd:" .. word)
+end
+
 local function petName()
   local _, name, raw = API.character.Gauge(16)
   if raw == -1 or not name or name == "" then return nil end
@@ -58,8 +136,54 @@ function P.visible()
   return GPSTATE.petOpen == true, name
 end
 
+-- The several pets, from the cursor down, and the scope row.
+local function pets(x0, leftW)
+  local wx, wy = ui.GetWindowPos()
+  local oy = select(2, ui.GetCursorScreenPos())
+  local className = API.character.ClassName
+  for n = 1, nRows do
+    local r = rows[n]
+    ui.SetCursorPos(x0 - wx, oy - wy)
+    local clicked, focused, bx0, by0, bx1, by1 = T.button("##" .. r.id, "", leftW, T.px(62),
+      { primary = routing and not scopeAll and r.index == choice }, pad)
+    local tag = r.class and r.class > 0 and type(className) == "function" and className(r.class, true) or nil
+    T.font(20)
+    T.textIn(bx0 + T.px(18), by0 + T.px(4), bx0 + leftW * 0.45, by0 + T.px(32),
+      T.fit(r.name .. (tag and ("  " .. tag) or ""), leftW * 0.4), r.focused and C.text or C.dim, 0)
+    T.unfont()
+    if r.target then
+      T.font(16)
+      T.draw(bx0 + T.px(18), by0 + T.px(36), T.fit("\xC2\xBB " .. r.target, leftW * 0.4), C.dim)
+      T.unfont()
+    end
+    T.font(20)
+    T.bar(bx0 + leftW * 0.47, by0 + T.px(16), bx1 - T.px(18), by0 + T.px(42), r.fraction, C.good, nil,
+      string.format("%d%%", math.floor((r.fraction or 0) * 100 + 0.5)))
+    T.unfont()
+    if clicked then
+      if routing then choice, scopeAll = r.index, false
+      else API.windows.ClickChild(PW, r.id, "left") end -- (a plugin's window: as the other pets' gauges were)
+    end
+    if focused and W.pressed("y") then API.windows.ClickChild(PW, r.id, "left") end -- Y: target it
+    oy = by1 + T.px(8)
+  end
+  if not routing then return oy end
+  local gap = T.px(10)
+  local half = (leftW - gap) / 2
+  local chosen = chosenRow()
+  ui.SetCursorPos(x0 - wx, oy - wy)
+  local one = T.button("##petscopeone", T.fit("Chosen: " .. (chosen and chosen.name or "-"), half - T.px(30)), half,
+    T.px(60), { primary = not scopeAll }, pad)
+  ui.SameLine(0, gap)
+  local all, _, _, _, _, ay1 = T.button("##petscopeall", "All pets", half, T.px(60), { primary = scopeAll }, pad)
+  if one then scopeAll = false end
+  if all then scopeAll = true end
+  return ay1
+end
+
 function P.status(x0, leftW, name)
   local wx, wy = ui.GetWindowPos()
+  if readRows() then return pets(x0, leftW) end
   local frac = API.character.Gauge(16)
   local mode = vitals.petMode()
   local readout = name and vitals.text(mode, 16) or ""
@@ -106,6 +230,7 @@ end
 
 function P.commands(x0, y, leftW, name, settled, cols)
   local wx, wy = ui.GetWindowPos()
+  local multi = readRows() and routing
   ui.SetCursorPos(x0 - wx, y - wy)
   T.heading("Commands", leftW)
   cols = cols or 3
@@ -120,6 +245,8 @@ function P.commands(x0, y, leftW, name, settled, cols)
       if n % cols ~= 0 then ui.SameLine(0, gap) end
       n = n + 1
       local enabled, checked = API.windows.ChildState(PW, id)
+      local stock = checked
+      if multi and TOGGLE[string.lower(label)] then checked = scopedLit(string.lower(label), stock) end
       local none = label == "none"
       local text = none and "(none)" or (label:sub(1, 1):upper() .. label:sub(2))
       local c2, focused, cx0, cy0, cx1, cy1 = T.button("##" .. id, text, bw, T.px(76),
@@ -130,7 +257,9 @@ function P.commands(x0, y, leftW, name, settled, cols)
         T.textIn(cx0, cy0 + T.px(4), cx1 - T.px(10), cy0 + T.px(24), "ON", C.onAccent, 1)
         T.unfont()
       end
-      if c2 and settled then API.windows.ClickChild(PW, id, "left") end
+      if c2 and settled then
+        if multi then sendMulti(label, stock) else API.windows.ClickChild(PW, id, "left") end
+      end
       -- X: the hot button the stock button's drag makes (it needs no pet, as the drag does not)
       if focused and enabled ~= false and W.pressed("x") then
         AS.start("Pet " .. label, function() return API.cursor.PickUp(PW, id) end, "Pet")
@@ -181,8 +310,10 @@ function P.window()
     local settled = AS.settled("Pet") -- (no A press just after the slot picker closed)
     local x0, y0, x1, y1 = W.area()
     local leftW = T.px(720)
+    routing = true
     local oy = P.status(x0, leftW, name)
     P.commands(x0, oy + T.px(24), leftW, name, settled)
+    routing = false
     P.buffs(x0 + leftW + T.px(40), y0, x1, y1)
     if W.pressed("rb") and GPSTATE.openBuffs then
       GPSTATE.petOpen = false -- (folded to the HUD bar while the Buffs window has the pad; its B reopens this)

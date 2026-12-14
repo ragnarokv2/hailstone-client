@@ -89,6 +89,43 @@ std::optional<bool> pet_button_checked(UiHost& host, int index) {
 
 namespace {
 
+// CleanPetName: a pet's spawn name without its trailing digits.
+std::string clean_pet_name(std::string name) {
+    while (!name.empty() && name.back() >= '0' && name.back() <= '9') name.pop_back();
+    return name;
+}
+
+// Hailstone's own children of the pet window, for a server with several pets (NMS), by the order of the server's
+// list (OP_PetList), which does not move when the focus does: "PetRow<N>_Gauge" is the Nth listed pet whose spawn is
+// here (its name and health, checked while it is the window's pet, ChildState's value its summoning class) and
+// "PetRow<N>_Target" its target (only the focused pet's is sent: OP_PetHoTT). Clicking the gauge targets the pet; the
+// button "cmd:<pet words>" gives that command to it alone, and to "PetRows" the same to all of them
+// (GameConnection::pet_command_to).
+int pet_row_index(std::string_view id, std::string_view part) {
+    constexpr std::string_view prefix = "PetRow";
+    if (!id.starts_with(prefix) || !id.ends_with(part)) return -1;
+    const auto digits = id.substr(prefix.size(), id.size() - prefix.size() - part.size());
+    return digits.size() == 1 && digits[0] >= '0' && digits[0] <= '9' ? digits[0] - '0' : -1;
+}
+
+const game::Spawn* listed_pet(const net::GameConnection& c, int n, std::uint32_t* class_id = nullptr) {
+    if (n < 0) return nullptr;
+    for (const auto& info : c.pets().list) {
+        const auto it = c.world().spawns.find(info.spawn_id);
+        if (it == c.world().spawns.end() || n-- > 0) continue;
+        if (class_id) *class_id = info.class_id;
+        return &it->second;
+    }
+    return nullptr;
+}
+
+std::vector<std::uint32_t> listed_pet_ids(const net::GameConnection& c) {
+    std::vector<std::uint32_t> ids;
+    for (const auto& info : c.pets().list)
+        if (c.world().spawns.count(info.spawn_id)) ids.push_back(info.spawn_id);
+    return ids;
+}
+
 // CPetInfoWnd_RefreshPetState @0x7104a0: when the player gets or loses a pet, the window shows or hides (its
 // virtual +0x90 / +0x94, StoreIniVis) with PopupOnPet (+0x765: the UI ini's PopupOnPet in the window's section,
 // default on; CPetInfoWnd::SetShowOnSummon @0x7119e0 sets and saves it, the Options window's box). Otherwise it stays
@@ -179,6 +216,25 @@ public:
             }
             out.background = anim(s->beneficial() ? "PetBlueIconBackground" : "PetRedIconBackground");
             out.decal = host.textures ? image(host.textures->spell_icon(s->spell_icon)) : none();
+        } else if (int row = pet_row_index(id, "_Gauge"); row >= 0) {
+            std::uint32_t class_id = 0;
+            const auto* s = listed_pet(c, row, &class_id);
+            out.shown = s != nullptr;
+            if (!s) return;
+            out.text = out.gauge_text = clean_pet_name(s->name);
+            out.has_gauge = true;
+            out.gauge = std::clamp(static_cast<int>(s->hp_percent), 0, 100) * 10;
+            out.checked = s->id == c.pets().focused;
+            out.slider_value = static_cast<int>(class_id);
+        } else if (int row = pet_row_index(id, "_Target"); row >= 0) {
+            const auto* s = listed_pet(c, row);
+            out.shown = s && s->id == c.pets().focused;
+            if (!*out.shown) return;
+            const auto t = c.world().spawns.find(c.pets().pet_target);
+            if (t == c.world().spawns.end()) return;
+            out.text = out.gauge_text = game::display_name(t->second.name);
+            out.has_gauge = true;
+            out.gauge = std::clamp(static_cast<int>(t->second.hp_percent), 0, 100) * 10;
         } else if (id == "Pet2HPGauge" || id == "Pet3HPGauge") {
             // A later client's (EQType 0, nothing fills them in RoF2); the NMS add-on (pet_window.cpp
             // PetWindow::OnPulse) shows its server's other pets there: the HP percent and the name without its
@@ -191,8 +247,7 @@ public:
                 return;
             }
             const auto& s = spawns.at(extra[which]);
-            std::string name = s.name;
-            while (!name.empty() && name.back() >= '0' && name.back() <= '9') name.pop_back(); // CleanPetName
+            std::string name = clean_pet_name(s.name);
             out.shown = true;
             out.text = name;
             out.has_gauge = true;
@@ -242,7 +297,25 @@ public:
             if (pet(host) && layout.enabled(b) && i >= 0) host.conn->pet_command_words(std::string(game::pet_command_words(i)));
             return true;
         }
+        if (button.starts_with("cmd:")) {
+            // Hailstone's: a command for one of the several pets, or all (see pet_row_index).
+            const std::string words(button.substr(4));
+            if (id == "PetRows") {
+                host.conn->pet_command_to(listed_pet_ids(*host.conn), words);
+                return true;
+            }
+            const auto* s = listed_pet(*host.conn, pet_row_index(id, "_Gauge"));
+            if (!s) return false;
+            host.conn->pet_command_to({s->id}, words);
+            return true;
+        }
         if (button != "left") return false;
+        if (int row = pet_row_index(id, "_Gauge"); row >= 0) {
+            const auto* s = listed_pet(*host.conn, row);
+            if (!s) return false;
+            host.conn->set_target(s->id); // NMS then makes it the focused pet
+            return true;
+        }
         if (id == "PetHPGauge") {
             host.conn->set_target(host.conn->pets().focused);
             return true;

@@ -2474,6 +2474,12 @@ public:
     // /pet WORDS (cmd_pet) and the pet window's buttons (IssuePetCommand).
     void pet_command_words(const std::string& args);
     void pet_command(std::uint32_t command, std::uint32_t target = 0);
+    // /pet words for the given pets alone (the listed ones whose spawns are here), whatever the focus: each is
+    // targeted on the server, then sent the command, and the focus and the target are put back. Only the plain
+    // words (no name or id after attack). Several pets are NMS's (set_pet_list).
+    void pet_command_to(const std::vector<std::uint32_t>& pets, const std::string& words);
+    // The toggle words' writes to the window's toggle bytes (cmd_pet's, shared by pet_command_words and pet_command_to).
+    void apply_pet_toggle_words(const game::ParsedPetCommand& parsed);
     // Focuses one of several pets (NMS): targets it; the server makes it the
     // pet the commands go to (Handle_OP_TargetMouse → ConfigurePetWindow).
     void focus_pet(std::uint32_t spawn_id);

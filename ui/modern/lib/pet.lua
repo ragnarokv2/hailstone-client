@@ -6,6 +6,12 @@
 --   width = the window's stock width (unscaled; 240); a Unit Frame Manager layout supplies its own width
 --   fold = "<setting key>": the command buttons fold under a "Pet commands" header the player opens and closes
 --     (kept in the UI settings under that key; folded at first)
+-- On a server with several pets (NMS) the window lists them all (PetRow<N>_Gauge / _Target, in the server's order:
+-- name, class, health, target for the focused pet) above opts.extra, whether it has one or not; Shift + click targets
+-- one. Without opts.extra a plain click chooses a pet and the command buttons go to the chosen pet alone, or to all of
+-- them ("All pets"), whichever pet is focused or targeted and whatever the player has targeted
+-- (GameConnection::pet_command_to); with one, the plugin's part does the commanding. A toggle button's lit state is the focused
+-- pet's, or what this window last sent the chosen one. Shift + click on a pet targets it.
 -- Right-click a buff for Spell Info, Add to Blocked Pet Spells or Remove when the buff can be clicked off; Alt +
 -- left click for Spell Info.
 local API = hs.UI
@@ -36,7 +42,12 @@ local BUTTON_IDS, BUFF_IDS, HIT = {}, {}, {}
 for i = 0, BUTTONS - 1 do BUTTON_IDS[i + 1] = "Pet" .. i .. "_Button" end
 for i = 0, MAX_BUFFS - 1 do BUFF_IDS[i + 1] = "PetBuff" .. i end
 local OTHER_IDS = { "Pet2HPGauge", "Pet3HPGauge" }
-for _, list in ipairs({ BUTTON_IDS, BUFF_IDS, OTHER_IDS }) do
+local ROW_IDS, ROW_TARGET_IDS = {}, {}
+for i = 0, 2 do
+  ROW_IDS[i + 1] = "PetRow" .. i .. "_Gauge"
+  ROW_TARGET_IDS[i + 1] = "PetRow" .. i .. "_Target"
+end
+for _, list in ipairs({ BUTTON_IDS, BUFF_IDS, OTHER_IDS, ROW_IDS }) do
   for _, id in ipairs(list) do HIT[id] = "##" .. id end
 end
 
@@ -45,6 +56,12 @@ end
 local buttons, buffs, others = {}, {}, {}
 local buffSlots = {} -- by native slot, including filtered effects, so Slot can reuse the saved name
 local nButtons, nBuffs, nOthers = 0, 0, 0
+local rows, nRows = {}, 0 -- the server's pets in its order (several-pets section)
+local listed = false      -- the pets are listed (two or more)
+local multi = false       -- ... and the command buttons go to the chosen pet or all (no opts.extra)
+local choice, scopeAll = 0, false -- the chosen row (PetRow<choice>), and whether the buttons go to all pets
+local known = {}          -- the toggles last sent to a pet that is not the focused one: known[name][word]
+local ROW_H, SCOPE_H = 38, 26
 local main = { id = "health", hpText = { font = T.font.tiny }, child = "PetHPGauge", hit = "##pethp", tint = C.pet }
 local target = { id = "petTarget", tint = C.hp }
 local bars = { main, target }
@@ -137,7 +154,31 @@ local function gather()
       end
     end
   end
-  if not cfg or cfg.showOtherPets then
+  nRows = 0
+  for i, id in ipairs(ROW_IDS) do
+    if API.windows.ChildShown(WINDOW, id) == true then
+      local frac, name = API.windows.ChildGauge(WINDOW, id)
+      if frac then
+        nRows = nRows + 1
+        local r = entry(rows, nRows)
+        local _, focused, class = API.windows.ChildState(WINDOW, id)
+        r.id, r.index, r.fraction, r.name, r.focused, r.class = id, i - 1, frac, name, focused == true, class
+        r.target, r.targetFraction = nil, nil
+        if API.windows.ChildShown(WINDOW, ROW_TARGET_IDS[i]) == true then
+          local tf, tname = API.windows.ChildGauge(WINDOW, ROW_TARGET_IDS[i])
+          if tname and tname ~= "" then r.target, r.targetFraction = tname, tf end
+        end
+      end
+    end
+  end
+  listed = nRows >= 2 and (not cfg or cfg.showOtherPets)
+  multi = listed and not opts.extra
+  if listed then
+    local found
+    for n = 1, nRows do found = found or rows[n].index == choice end
+    if not found then choice = rows[1].index end
+  end
+  if (not cfg or cfg.showOtherPets) and not listed then
     for i, id in ipairs(OTHER_IDS) do
       if API.windows.ChildShown(WINDOW, id) == true then
         local frac, name = API.windows.ChildGauge(WINDOW, id)
@@ -169,6 +210,46 @@ local function tooltip(text)
   return t
 end
 
+-- The several-pets section's commands. A toggle word is sent as "<word> on" or "<word> off" (the state its button
+-- is not showing), so one press leaves every pet it goes to the same; follow and guard have no such words.
+local TOGGLE = { sit = true, stop = true, regroup = true, taunt = true, hold = true, ghold = true, focus = true,
+  spellhold = true }
+
+local function chosen_row()
+  for n = 1, nRows do
+    if rows[n].index == choice then return rows[n] end
+  end
+end
+
+-- Whether a toggle button shows lit for what the commands now go to: the focused pet's state is the window's
+-- (`stock`); another chosen pet's is what was last sent to it here.
+local function scoped_lit(word, stock)
+  if scopeAll then return stock == true end
+  local r = chosen_row()
+  if not r or r.focused then return stock == true end
+  return known[r.name] ~= nil and known[r.name][word] == true
+end
+
+local function send_multi(b, stock)
+  local word = string.lower(b.text)
+  if word == "none" or word == "target" then return end
+  if scopeAll and word == "get lost" then return end -- dismisses a pet: not for all of them at once
+  local base = word
+  if TOGGLE[word] then
+    local on = not scoped_lit(word, stock)
+    word = word .. (on and " on" or " off")
+    for n = 1, nRows do
+      local r = rows[n]
+      if scopeAll or r.index == choice then
+        local t = known[r.name] or {}
+        known[r.name] = t
+        t[base] = on
+      end
+    end
+  end
+  API.windows.ClickChild(WINDOW, scopeAll and "PetRows" or ROW_IDS[choice + 1], "cmd:" .. word)
+end
+
 local ICON_OPTS = { radius = 4 }
 local buttonOpts = {} -- (T.Button's options, filled for each button: T.Button keeps nothing of them)
 
@@ -181,6 +262,7 @@ local function draw_buttons(x, by, w, pad, s, columns)
     local bx = x + pad + col * (bw + gap)
     local byy = by + row * (BUTTON_H + BUTTON_GAP) * s
     local enabled, checked = API.windows.ChildState(WINDOW, b.id)
+    if multi and TOGGLE[string.lower(b.text)] then checked = scoped_lit(string.lower(b.text), checked) end
     local on = enabled ~= false
     buttonOpts.primary, buttonOpts.enabled = checked == true, on
     buttonOpts.tooltip = on and tooltip(b.text) or CHOOSE
@@ -190,7 +272,10 @@ local function draw_buttons(x, by, w, pad, s, columns)
     if ui.IsItemClicked(ui.Mouse.Right) then API.windows.ClickChild(WINDOW, b.id, "rightdown") end
     -- a drag makes the command's hot button ("Pet <command>"), as the stock window's does
     local dragged = on and T.DragFrom(WINDOW, b.id)
-    if clicked and not dragged then API.windows.ClickChild(WINDOW, b.id, "left") end
+    if clicked and not dragged then
+      if multi then send_multi(b, select(2, API.windows.ChildState(WINDOW, b.id)))
+      else API.windows.ClickChild(WINDOW, b.id, "left") end
+    end
   end
 end
 
@@ -245,6 +330,62 @@ local function draw_buffs(x, y, icon, gap, columns, s)
   buffmenu.Draw(WINDOW)
 end
 
+-- The several-pets section, drawn in place of the other pets' bars, and above a plugin's `extra` when it has one.
+local SCOPE_TIP = "The command buttons go to the chosen pet alone, or to all of your pets"
+local MULTI = {}
+function MULTI.height() return 6 + nRows * ROW_H + (multi and SCOPE_H + 4 or 0) end
+function MULTI.draw(x, y, w, s)
+  local pad = 9 * s
+  y = y + 6 * s
+  local className = API.character.ClassName
+  for n = 1, nRows do
+    local r = rows[n]
+    local top = y + (n - 1) * ROW_H * s
+    local chosen = multi and not scopeAll and r.index == choice
+    if chosen or (multi and scopeAll) then
+      local a = chosen and 0.16 or 0.07
+      ui.DrawRectFilled(x + pad - 3 * s, top, x + w - pad + 3 * s, top + (ROW_H - 2) * s, C.accent[1], C.accent[2],
+        C.accent[3], a, 5 * s)
+    end
+    local tag = r.class and r.class > 0 and type(className) == "function" and className(r.class, true) or nil
+    local right = string.format("%s%d%%", tag and (tag .. "  ") or "", math.floor((r.fraction or 0) * 100 + 0.5))
+    T.Text(x + w - pad, top + 2 * s, right, C.muted, T.font.tiny, "right")
+    T.Text(x + pad, top + 1 * s, T.Fit(r.name, w * 0.55, T.font.small), r.focused and C.text or C.muted, T.font.small)
+    T.Bar("pet.row" .. n, x + pad, top + 17 * s, x + w - pad, top + 25 * s, s, r.fraction, C.pet)
+    if r.target then
+      T.Text(x + pad, top + 26 * s, "\xC2\xBB " .. T.Fit(r.target, w * 0.6, T.font.tiny), C.muted, T.font.tiny)
+      if r.targetFraction then
+        T.Bar("pet.rowt" .. n, x + w * 0.6, top + 29 * s, x + w - pad, top + 33 * s, s, r.targetFraction, C.hp)
+      end
+    end
+    if T.Hit(HIT[r.id], x + pad, top, x + w - pad, top + (ROW_H - 2) * s) then
+      if ui.GetIO().shift then API.windows.ClickChild(WINDOW, r.id, "left") -- targets it
+      elseif multi then choice, scopeAll = r.index, false end
+    end
+    if ui.IsItemHovered() then
+      ui.SetTooltip(r.name .. (multi and "\nClick: send the commands to this pet" or "") .. "\nShift + click: target it")
+    end
+  end
+  y = y + nRows * ROW_H * s
+  if not multi then return y end
+  local half = (w - 2 * pad - 4 * s) / 2
+  local chosen = chosen_row()
+  local label = T.Fit("Chosen: " .. (chosen and chosen.name or "-"), half - 8 * s, T.font.small)
+  if T.Button("##petscopeone", x + pad, y, x + pad + half, y + (SCOPE_H - 2) * s, s, label,
+      { primary = not scopeAll, tooltip = SCOPE_TIP }) then scopeAll = false end
+  if T.Button("##petscopeall", x + pad + half + 4 * s, y, x + w - pad, y + (SCOPE_H - 2) * s, s, "All pets",
+      { primary = scopeAll, tooltip = SCOPE_TIP .. ". Get lost is not sent to all." }) then scopeAll = true end
+  return y + (SCOPE_H + 4) * s
+end
+-- The section above a plugin's own part: one block of the two heights and drawings.
+local WITH_EXTRA = {}
+function WITH_EXTRA.height(s) return MULTI.height(s) + opts.extra.height(s) end
+function WITH_EXTRA.draw(x, y, w, s) return opts.extra.draw(x, MULTI.draw(x, y, w, s), w, s) end
+local function extra_part()
+  if not listed then return opts.extra end
+  return opts.extra and WITH_EXTRA or MULTI
+end
+
 local function layout_pet(pet, entries, width, secondary)
   pet.layout = UF.LiveLayout(cfg, entries, width, pet.layout)
   pet.displayName = pet.name and pet.name ~= "" and pet.name or "No pet"
@@ -295,7 +436,8 @@ local function custom_size()
   if side then height = math.max(height, auraHeight)
   elseif dock == "Above" then height = height + g.statsY end
   g.extraY = height
-  if opts.extra then height = height + opts.extra.height(1) end
+  local part = extra_part()
+  if part then height = height + part.height(1) end
   g.commandSpace = (open and commandsHeight > 0 or showCommands and opts.fold) and height > 0 and gap or 0
   height = height + g.commandSpace + (open and commandsHeight or 0) + (showCommands and opts.fold and FOLD_H or 0)
   if dock == "Below" then
@@ -313,7 +455,7 @@ local function size()
   commandsHeight = math.ceil(nButtons / commandColumns) * (BUTTON_H + BUTTON_GAP)
   if cfg then return custom_size() end
   local buffRows = math.ceil(nBuffs / BUFF_COLUMNS)
-  local extra = opts.extra
+  local extra = extra_part()
   local hb = open and commandsHeight or 0
   if opts.fold then hb = hb + FOLD_H end
   local mainExtra = main.hpText.text and READOUT_H - 10 or 0
@@ -322,7 +464,7 @@ local function size()
 end
 
 local function stock_body(x, y, w, s)
-  local extra = opts.extra
+  local extra = extra_part()
   local pad = 9 * s
   local _, th = T.TextSize("Ag", T.font.small)
   local percent = not main.hpText.text and main.hpText.right
@@ -433,7 +575,8 @@ local function custom_body(x, y, w, h, s)
   end
 
   local extraY = oy + g.extraY * s
-  local commandY = opts.extra and opts.extra.draw(x, extraY, w, s) or extraY
+  local part = extra_part()
+  local commandY = part and part.draw(x, extraY, w, s) or extraY
   local footerEnd = draw_commands(x, commandY + g.commandSpace * s, w, pad, s)
   local auraY = cfg.auraPlace == "Below" and footerEnd + g.auraSpace * s or oy
   draw_buffs(ox + g.auraX * s, auraY, g.auraSize, cfg.auraGap, g.columns, s)
